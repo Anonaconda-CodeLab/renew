@@ -51,6 +51,13 @@ test('Android: the screen is marked secure (no screenshots, blank recent-apps pr
     /getWindow\(\)\.setFlags\(WindowManager\.LayoutParams\.FLAG_SECURE, WindowManager\.LayoutParams\.FLAG_SECURE\);/);
 });
 
+test('Android: Renew covers itself when it loses focus (live recent-apps previews), and uncovers on return', () => {
+  const m = r('mobile/android/app/src/main/java/com/anonacondacodelab/renew/MainActivity.java');
+  const f = m.slice(m.indexOf('public void onWindowFocusChanged'), m.indexOf('\n    }\n', m.indexOf('public void onWindowFocusChanged')));
+  assert.match(f, /if \(!hasFocus\) \{[\s\S]*root\.addView\(cover/);
+  assert.match(f, /else if \(cover != null && cover\.getParent\(\) != null\) \{\s*root\.removeView\(cover\);/);
+});
+
 test('workflows: every action is pinned to a full commit (a moved tag cannot change what runs)', () => {
   for (const f of readdirSync(new URL('../.github/workflows/', import.meta.url))) {
     const uses = [...r('.github/workflows/' + f).matchAll(/uses:\s*(\S+)/g)].map(m => m[1]);
