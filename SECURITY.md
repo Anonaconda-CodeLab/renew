@@ -1,0 +1,40 @@
+# Security and privacy
+
+> Draft for the test builds. The sections on stored data, the passphrase and reminders are filled in as those parts are
+> built, before the private security review.
+
+## Design
+- **No network access.** The built page carries a Content Security Policy (`default-src 'none'; connect-src 'none'`,
+  checked by the tests) that blocks every connection the page could make: fetching, loading outside scripts, images,
+  frames or fonts, and submitting forms. Workers may start only from `blob:` addresses the page makes from its own
+  code, and WebAssembly runs only for the text-recognition engine; neither can reach the network. The Android app has no
+  internet permission at all. The typefaces are embedded; there are no external scripts, analytics or trackers.
+- **Untrusted input.** Every photo is treated as hostile. Its size is read from the file header first (Flatbed's
+  check), and a picture that is too large or has a damaged header is refused before anything decodes it. Photos are
+  decoded by the browser in a worker; what Renew keeps is drawn afresh from pixels, so none of the photo file's hidden
+  data comes along.
+- **Translation.** Your cards, names, numbers and notes are marked `translate="no"`, so a browser's translate feature,
+  which sends page text to an online service, leaves them out.
+
+## Android app
+- **Screen marked secure** (`FLAG_SECURE`): screenshots, screen recordings and casting of Renew come out black, and
+  its recent-apps preview is blank. The web version can't do this (browsers offer no such setting).
+- **No internet permission and no camera permission.** Internet is removed in the manifest, and every build fails if it
+  reappears. Photos are taken by the phone's own camera app, which writes one photo into a private folder of Renew's
+  through a temporary grant; it is deleted once read. Photos can also come from Android's picker or another app's Share
+  action, which grant access to those photos only; shared files are accepted only from other apps (`content://`, never
+  Renew's own files). Saving writes only to the place just chosen in Android's "save as" screen; sharing uses a private
+  folder inside the app, emptied before each share and when the app starts. Android's own app backup is off
+  (`allowBackup="false"`).
+- **Signing:** every APK published by the Android workflow (`android.yml`) is signed with the studio's key through the
+  protected `signing` environment, each signing approved by the owner, and official releases come from `main` only;
+  the workflow fails if an APK is signed with any other key.
+- **Test builds while the repository is private** (`android-debug.yml`) are a separate app, "Renew (test)"
+  (`com.anonacondacodelab.renew.test`), signed with a public test key kept in the repository, and are never published.
+  That key can't update the official app: Android requires the same signer for the same app, and the official app is
+  `com.anonacondacodelab.renew` signed with the studio's key. The workflow and key are removed at launch.
+
+## Reporting a vulnerability
+Please report security issues privately using GitHub's **Security → Report a vulnerability** on this repository rather
+than opening a public issue, or email hello@anonacondacodelab.com. Include steps to reproduce and the affected version.
+Please never attach photos of real documents; a made-up test document that shows the problem is best.

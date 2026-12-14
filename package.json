@@ -1,0 +1,16 @@
+{
+  "name": "renew",
+  "version": "0.0.1",
+  "description": "Your documents' dates in one private place: passports, visas, licences and insurance, with reminders well ahead, entirely on your device.",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://renew.anonacondacodelab.com",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node build.mjs && node --test tests/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20.12"
+  }
+}

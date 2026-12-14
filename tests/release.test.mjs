@@ -1,0 +1,125 @@
+// Copyright (C) 2026 Anonaconda Code Lab · SPDX-License-Identifier: GPL-3.0-or-later
+// The release pipeline, the private-phase test APKs and the Android build settings. Adapted from Remark's
+// tests/release.test.mjs (Remark 0.1.1, commit eae1d82, itself from Still Point's).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
+const r = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+
+test('release workflow: three jobs; only publish can write, only sign sees the key, no tag trigger', () => {
+  const w = r('.github/workflows/android.yml');
+  const job = name => { const m = w.match(new RegExp(`\\n  ${name}:\\n([\\s\\S]*?)(?=\\n  [a-z]+:\\n|$)`)); assert.ok(m, name + ' job'); return m[1]; };
+  const build = job('build'), sign = job('sign'), publish = job('publish');
+  assert.equal((w.match(/contents: write/g) || []).length, 1, 'contents: write appears once');
+  assert.match(publish, /contents: write/);
+  for (const j of [build, sign]) assert.match(j, /contents: read/);
+  assert.match(w.split('jobs:')[0], /permissions:\n  contents: read\n/, 'read-only by default');
+  assert.ok(!/secrets\./.test(build) && !/secrets\./.test(publish), 'the signing key is used in the sign job only');
+  assert.match(sign, /secrets\.LEADONE_KEYSTORE_B64/);
+  assert.match(sign, /\n    environment: signing\n/, 'the sign job uses the protected signing environment');
+  assert.match(sign, /signing environment/, 'the missing-key message points to the signing environment');
+  for (const j of [build, publish]) assert.ok(!/environment:/.test(j), 'only the sign job uses an environment');
+  assert.match(build, /&& \(!inputs\.release \|\| github\.ref == 'refs\/heads\/main'\) \}\}/, 'a release run off main stops before signing');
+  assert.match(build, /persist-credentials: false/);
+  assert.match(build, /run: node build\.mjs/);
+  assert.match(build, /npm ci --ignore-scripts/, 'no install scripts run');
+  assert.match(build, /retention-days: 30\b/, 'the unsigned APK outlives a late approval');
+  assert.match(sign, /tr -d '\[:space:\]'/, 'all whitespace stripped from the stored key');
+  assert.match(sign, /android\.permission\.INTERNET[\s\S]*android\.permission\.CAMERA/, 'internet and camera permissions both fail the build');
+  assert.ok(!/tags:/.test(w.split('jobs:')[0]), 'no tag trigger');
+  assert.match(w, /APK_NAME: Renew/);
+  assert.match(sign, /if \[ "\$APKVER" != "\$VER" \]; then[\s\S]*exit 1;/, 'the APK version is checked');
+  assert.match(publish, /Tag \$TAG already exists without a release[\s\S]*?HTTP\/\[0-9\.\]\+ 404/, 'an existing tag without a release is refused');
+  assert.match(publish, /clear_prerelease android-test/);
+  const validate = build.search(/- uses: gradle\/actions\/wrapper-validation@[0-9a-f]{40}/), gradle = build.indexOf('./gradlew --no-daemon assembleRelease');
+  assert.ok(validate >= 0 && gradle > validate, 'the Gradle wrapper is validated before the build runs it');
+});
+
+test('private phase: the studio-key workflow never runs (no push trigger; every job skipped while private)', () => {
+  const w = r('.github/workflows/android.yml');
+  const on = w.slice(w.indexOf('\non:'), w.indexOf('\npermissions:'));
+  assert.ok(!/^\s*push:/m.test(on), 'no push trigger while private');
+  assert.match(on, /\n  workflow_dispatch:/);
+  assert.match(w, /\n  build:\n(?:    #.*\n)*    if: \$\{\{ !github\.event\.repository\.private && /, 'build is skipped while private');
+  assert.match(w, /\n  sign:\n[\s\S]*?needs: build/, 'sign needs build');
+  assert.match(w, /\n  publish:\n[\s\S]*?needs: \[build, sign\]/, 'publish needs sign');
+  assert.ok(!/always\(\)/.test(w), 'no job runs after a skipped one');
+});
+
+test('Android: the screen is marked secure (no screenshots, blank recent-apps preview)', () => {
+  assert.match(r('mobile/android/app/src/main/java/com/anonacondacodelab/renew/MainActivity.java'),
+    /getWindow\(\)\.setFlags\(WindowManager\.LayoutParams\.FLAG_SECURE, WindowManager\.LayoutParams\.FLAG_SECURE\);/);
+});
+
+test('workflows: every action is pinned to a full commit (a moved tag cannot change what runs)', () => {
+  for (const f of readdirSync(new URL('../.github/workflows/', import.meta.url))) {
+    const uses = [...r('.github/workflows/' + f).matchAll(/uses:\s*(\S+)/g)].map(m => m[1]);
+    assert.ok(uses.length > 0, f);
+    for (const u of uses) assert.match(u, /^[\w.-]+\/[\w.-]+(\/[\w.-]+)*@[0-9a-f]{40}$/, `${f}: ${u}`);
+  }
+});
+
+test('Android: no internet, no permissions at all yet, nothing exported but the launcher; no app backup', () => {
+  const m = r('mobile/android/app/src/main/AndroidManifest.xml');
+  assert.match(m, /android\.permission\.INTERNET" tools:node="remove"/);
+  assert.match(m, /android\.permission\.ACCESS_NETWORK_STATE" tools:node="remove"/);
+  assert.ok(!/<uses-permission(?![^>]*tools:node="remove")/.test(m), 'no permission is asked for (reminders add Notifications later)');
+  assert.ok(!/android\.permission\.CAMERA/.test(m), 'no camera permission: the camera app takes the photo');
+  assert.match(m, /<intent><action android:name="android\.media\.action\.IMAGE_CAPTURE" \/><\/intent>/, 'can find the camera app');
+  assert.equal((m.match(/android:exported="true"/g) || []).length, 1);
+  assert.match(m, /android:allowBackup="false"/);
+  const paths = r('mobile/android/app/src/main/res/xml/file_paths.xml');
+  assert.deepEqual([...paths.matchAll(/<(\w+-path) [^>]*path="([^"]*)"/g)].map(x => x[1] + ' ' + x[2]), ['cache-path share/', 'cache-path camera/']);
+  const c = JSON.parse(r('mobile/capacitor.config.json'));
+  assert.equal(c.appId, 'com.anonacondacodelab.renew');
+  assert.equal(c.android.webContentsDebuggingEnabled, false);
+  assert.equal(c.android.allowMixedContent, false);
+});
+
+test('Android: writeChunk writes only to the place the save screen returned; shared files must come from other apps', () => {
+  const j = r('mobile/android/app/src/main/java/com/anonacondacodelab/renew/RenewPlugin.java');
+  const wc = j.slice(j.indexOf('public void writeChunk'), j.indexOf('\n    }\n', j.indexOf('public void writeChunk')));
+  assert.match(wc, /saveTarget/, 'writeChunk checks the address against the one from the save screen');
+  assert.match(j, /SCHEME_CONTENT\.equals\(u\.getScheme\(\)\)\s*&& !\(getContext\(\)\.getPackageName\(\) \+ "\.fileprovider"\)\.equals\(u\.getAuthority\(\)\)/);
+  assert.match(j, /deleteTree\(cameraDir\(\)\);   \/\/ a photo taken for a card is not kept here/, 'camera photos are deleted once read');
+  assert.match(j, /u\.startsWith\("https:\/\/"\) \|\| u\.startsWith\("mailto:"\)/, 'links: https and mailto only');
+  assert.match(j, /@CapacitorPlugin\(name = "Renew"\)/);
+  assert.match(r('src/native.js'), /nativeCall\('Renew', 'takePhoto'\)/);
+  assert.ok(!/flatbed/i.test(j.replace(/Adapted from Flatbed's FlatbedPlugin\.java/, '')), 'no Flatbed names left');
+});
+
+test('versions agree: package.json, mobile/package.json, build.gradle, CHANGELOG', () => {
+  const v = JSON.parse(r('package.json')).version;
+  assert.equal(JSON.parse(r('mobile/package.json')).version, v);
+  const g = r('mobile/android/app/build.gradle');
+  assert.match(g, new RegExp(`versionName "${v.replace(/\./g, '\\.')}"`));
+  const [a, b, c] = v.split('.').map(Number);
+  assert.match(g, new RegExp(`versionCode ${a * 10000 + b * 100 + c}\\b`));
+  assert.match(g, /applicationId "com\.anonacondacodelab\.renew"/);
+  assert.match(r('CHANGELOG.md'), new RegExp(`^## ${v.replace(/\./g, '\\.')}$`, 'm'));
+  assert.match(r('mobile/android/gradle/wrapper/gradle-wrapper.properties'), /^distributionSha256Sum=ed1a8d686605fd7c23bdf62c7fc7add1c5b23b2bbc3721e661934ef4a4911d7c$/m);
+  assert.equal(JSON.parse(r('mobile/package-lock.json')).name, 'renew-android');
+});
+
+test('debug test APK workflow (private phase): no secrets, read-only, never publishes', () => {
+  const w = r('.github/workflows/android-debug.yml');
+  assert.ok(!/secrets\.|environment:|contents: write|gh release/.test(w));
+  assert.match(w, /persist-credentials: false/);
+  assert.match(w, /npm ci --ignore-scripts/);
+  assert.match(w, /android\.permission\.INTERNET/, 'checks the APK has no internet permission');
+  assert.match(w, /android\.permission\.CAMERA/, 'and no camera permission');
+  assert.match(w, /branches: \[test\]/);
+  assert.ok(w.indexOf('wrapper-validation@') < w.indexOf('./gradlew'), 'the Gradle wrapper is validated first');
+});
+
+test('test builds: a separate app with the public test key; release builds never use it', () => {
+  const g = r('mobile/android/app/build.gradle');
+  const debug = /\n        debug \{([\s\S]*?)\n        \}/.exec(g)[1], release = /\n        release \{\n            if \(ks\) signingConfig([\s\S]*?)\n        \}/.exec(g)[0];
+  assert.match(debug, /applicationIdSuffix '\.test'/); assert.match(debug, /signingConfig signingConfigs\.test/);
+  assert.ok(!/signingConfigs\.test/.test(release), 'release is never signed with the test key');
+  assert.match(g, /keyAlias 'renewtest'/);
+  assert.match(r('mobile/android/app/src/debug/res/values/strings.xml'), /<string name="app_name">Renew \(test\)<\/string>/);
+  assert.match(r('.github/workflows/android-debug.yml'), /com\.anonacondacodelab\.renew\.test/);
+  assert.match(r('.gitignore'), /^\*\.keystore$[\s\S]*^!mobile\/android\/test\.keystore$/m, 'only the test key is an exception');
+  assert.ok(existsSync(new URL('../mobile/android/test.keystore', import.meta.url)));
+});

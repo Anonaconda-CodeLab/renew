@@ -1,0 +1,111 @@
+{
+ "_about": "Where every piece of Renew that wasn't written for it comes from. tests/origins.test.mjs checks the files, licence texts and copies byte for byte (and the unpacked engine and language data against their releases), and that each adapted file names its origin. Shared code is changed in the app it comes from first, then copied here.",
+ "files": {
+  "src/vendor/tesseract-core-simd-lstm.js": {
+   "from": "npm tesseract.js-core 6.1.2, tesseract-core-simd-lstm.js (as in Flatbed 1.0.4 (commit 1920e0e))",
+   "licence": "Apache-2.0 (Tesseract), BSD-2-Clause (Leptonica)",
+   "sha256": "be3504705d7111d1d1f3f7f9dff326c26d334031ede36e31c4d3cf883027e982"
+  },
+  "src/vendor/tesseract-core-simd-lstm.wasm.gz": {
+   "from": "npm tesseract.js-core 6.1.2, tesseract-core-simd-lstm.wasm, gzipped (as in Flatbed 1.0.4 (commit 1920e0e))",
+   "licence": "Apache-2.0 (Tesseract), BSD-2-Clause (Leptonica)",
+   "sha256": "c04176c2b833affbe33519e1ef0c837612fca5a038b8f549fbe3e52136efc87f",
+   "unpacked_sha256": "187d76742dfc0d8929f0b49a619f145bb6370730776c7bd0d3e20c6b2098808d"
+  },
+  "src/lang/eng.traineddata.gz": {
+   "from": "tesseract-ocr/tessdata_fast commit 8741641 (2024-08-01), eng.traineddata (English), gzipped (as in Flatbed 1.0.4 (commit 1920e0e))",
+   "licence": "Apache-2.0",
+   "sha256": "2a66ec904bc0e7657b27e200a874c01e1bc8a58b756cbbaa9afbae736fa50edc",
+   "unpacked_sha256": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"
+  },
+  "src/lang/tha.traineddata.gz": {
+   "from": "tesseract-ocr/tessdata_fast commit 8741641 (2024-08-01), tha.traineddata (Thai), gzipped (as in Flatbed 1.0.4 (commit 1920e0e))",
+   "licence": "Apache-2.0",
+   "sha256": "e2e288d978422ba9900becb9c9b3305d3768bd83575ae88adb60ae568835fd00",
+   "unpacked_sha256": "294227cc2d1292b0acb28d61d4115c88252b96d466ca90b417cf4cf0c67bf07c"
+  },
+  "src/fonts/InstrumentSans-latin-variable.woff2": {
+   "from": "npm @fontsource-variable/instrument-sans 5.3.0, files/instrument-sans-latin-wdth-normal.woff2 (as in Remark 1.0.0)",
+   "licence": "OFL-1.1",
+   "sha256": "8b74e9bc6e415d564a5ffd32125c92ffd50b1635043e77543cb871e0a3cfcaf2"
+  },
+  "src/fonts/IBMPlexMono-latin-400.woff2": {
+   "from": "npm @fontsource/ibm-plex-mono 5.3.0, files/ibm-plex-mono-latin-400-normal.woff2 (as in Remark 1.0.0)",
+   "licence": "OFL-1.1",
+   "sha256": "08949f728dc52d528e69b1667d15c89a5686a4ee9a296ff90983985f99c380f7"
+  },
+  "src/fonts/IBMPlexMono-latin-500.woff2": {
+   "from": "npm @fontsource/ibm-plex-mono 5.3.0, files/ibm-plex-mono-latin-500-normal.woff2 (as in Remark 1.0.0)",
+   "licence": "OFL-1.1",
+   "sha256": "01d285447409c8a588692162439a038b8cbd7871309ee20267b0d2d91c6e8e22"
+  },
+  "src/fonts/IBMPlexSansThai-thai-600.woff2": {
+   "from": "npm @fontsource/ibm-plex-sans-thai 5.3.0, files/ibm-plex-sans-thai-thai-600-normal.woff2 (as in Remark 1.0.0)",
+   "licence": "OFL-1.1",
+   "sha256": "ea935955dc3bccb684f8fb772dbd429250dd0d3dfee9483995a3ee3456471df8"
+  }
+ },
+ "licence_texts": {
+  "src/fonts/OFL-InstrumentSans.txt": {
+   "from": "Instrument Sans's OFL (as in Remark 1.0.0)",
+   "sha256": "c27a3c53c3beed7f5c26853afa15991478ff7145d3754a36b0382f84e10c0d03"
+  },
+  "src/fonts/OFL-IBMPlexMono.txt": {
+   "from": "IBM Plex's OFL (as in Remark 1.0.0)",
+   "sha256": "23b0a9d0c6d3f140a0b77e483c5cfa6bba574325ef5cb189ed9f2fec4884533f"
+  },
+  "src/fonts/OFL-IBMPlexSansThai.txt": {
+   "from": "IBM Plex's OFL (as in Remark 1.0.0)",
+   "sha256": "0eda9417087c7f8fd73ef70d2598e66bbf2e5fabc121fe796fa2e36b9eb16789"
+  },
+  "src/vendor/LICENSE-tesseract.txt": {
+   "from": "the Apache License 2.0, from tesseract.js-core 6.1.2 (as in Flatbed 1.0.4 (commit 1920e0e))",
+   "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+  },
+  "src/vendor/LICENSE-leptonica.txt": {
+   "from": "Leptonica's licence (as in Flatbed 1.0.4 (commit 1920e0e))",
+   "sha256": "87829abb5bbb00b55a107365da89e9a33f86c4250169e5a1e5588505be7d5806"
+  },
+  "src/vendor/LICENSE-capacitor.txt": {
+   "from": "Capacitor's MIT licence (as in Flatbed 1.0.4 (commit 1920e0e))",
+   "sha256": "9c6ebf3e5ab832ba4d5af38f340978e1fedbfee6e3d23662dfdb8917a9d864dd"
+  },
+  "src/vendor/NOTICE-cordova.txt": {
+   "from": "Apache Cordova Android's NOTICE (as in Flatbed 1.0.4 (commit 1920e0e))",
+   "sha256": "e94707080ab2781d5ba4ceac999f31db2539d2477783287969c52580b9fa84b0"
+  }
+ },
+ "copies": {
+  "src/clean.js": {
+   "from": "Unmarked's cleaner (Anonaconda-CodeLab/unmarked 0.1.4, commit 695a6c5; unchanged in 0.1.5), as copied into Flatbed, Redact and Remark",
+   "sha256": "93bc8a0ce68ecb638d3681a5876093d0d11c1ec20bccdd35304e5762a058ef45"
+  },
+  "src/scan.js": {
+   "from": "Flatbed src/scan.js, Flatbed 1.0.4 (commit 1920e0e): finding the page in a photo, flattening and cleaning it up, and the picture-size check",
+   "sha256": "b165921ab0d06a20e943d19298844c2b077a1a1ae845e01c73697363e5257ee0"
+  },
+  "src/work.js": {
+   "from": "Flatbed src/work.js, Flatbed 1.0.4 (commit 1920e0e): the page worker (decodes photos after the size check; returns only pictures drawn afresh)",
+   "sha256": "18ffe26aa82832060511d09f9729b818e3207a7157b664652ded1f2f36b0e5f2"
+  },
+  "src/ocr.js": {
+   "from": "Flatbed src/ocr.js, Flatbed 1.0.4 (commit 1920e0e): starts the two workers and talks to them",
+   "sha256": "c50c3ef456f3f1e74a2a728ac76843347637737226d9ac7481c181f4bbe6b67d"
+  },
+  "src/ocr-engine.js": {
+   "from": "Flatbed src/ocr-engine.js, Flatbed 1.0.4 (commit 1920e0e): drives the Tesseract engine inside its worker",
+   "sha256": "1fbaab422ea9ba44b3fc8238c3d672eb8651244d66d8cef7233d5739d4b574f1"
+  }
+ },
+ "adapted": {
+  "build.mjs": "Flatbed build.mjs, Flatbed 1.0.4 (commit 1920e0e); the Markdown list fix from the studio site's tools/md.mjs (website fc654b5)",
+  "src/native.js": "Flatbed src/native.js, Flatbed 1.0.4 (commit 1920e0e)",
+  "src/line.js": "Flatbed src/line.js, Flatbed 1.0.4 (commit 1920e0e)",
+  "src/style.css": "Flatbed src/style.css, Flatbed 1.0.4 (commit 1920e0e)",
+  "mobile/android/app/src/main/java/com/anonacondacodelab/renew/RenewPlugin.java": "Flatbed FlatbedPlugin.java, Flatbed 1.0.4 (commit 1920e0e)",
+  "mobile/android/app/src/main/java/com/anonacondacodelab/renew/MainActivity.java": "Flatbed MainActivity.java, Flatbed 1.0.4 (commit 1920e0e)",
+  ".github/workflows/android.yml": "Remark .github/workflows/android.yml, Remark 1.0.0 (commit 8fd4b7a), with Flatbed 1.0.4's main-only release guard",
+  ".github/workflows/android-debug.yml": "Remark .github/workflows/android-debug.yml, Remark 0.1.1 (commit eae1d82)",
+  ".github/workflows/ci.yml": "Remark .github/workflows/ci.yml, Remark 1.0.0, with Flatbed 1.0.4's leftover-files check"
+ }
+}

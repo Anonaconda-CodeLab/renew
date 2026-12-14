@@ -1,0 +1,10 @@
+{
+  "appId": "com.anonacondacodelab.renew",
+  "appName": "Renew",
+  "webDir": "../dist",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": false,
+    "webContentsDebuggingEnabled": false
+  }
+}

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Renew mark: a document with a renew arrow, centred in the adaptive-icon safe zone (same drawing as src/icons/icon.svg) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="15.6" android:translateY="15.6" android:scaleX="2.4" android:scaleY="2.4">
+        <path android:pathData="M7.2,5.5h10.1a2.2,2.2 0,0 1,2.2 2.2v14.6a2.2,2.2 0,0 1,-2.2 2.2h-10.1a2.2,2.2 0,0 1,-2.2 -2.2v-14.6a2.2,2.2 0,0 1,2.2 -2.2z" android:strokeColor="#FFFFFF" android:strokeWidth="2" android:fillColor="#00000000" />
+        <path android:pathData="M8.6,10.5h7.3M8.6,14h4.8" android:strokeColor="#FFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:fillColor="#00000000" />
+        <path android:pathData="M21.3,13.9a6.9,6.9 0,1 1,0 13.8a6.9,6.9 0,1 1,0 -13.8z" android:fillColor="#F2B233" android:strokeColor="#FFFFFF" android:strokeWidth="1.4" />
+        <path android:pathData="M24.4,21.9A3.3,3.3 0,1 1,23.4 18.3" android:strokeColor="#2E1F52" android:strokeWidth="1.5" android:strokeLineCap="round" android:fillColor="#00000000" />
+        <path android:pathData="M25,16.4l-0.3,3.1 -3,-0.7z" android:fillColor="#2E1F52" android:strokeColor="#2E1F52" android:strokeWidth="0.7" android:strokeLineJoin="round" />
+    </group>
+</vector>

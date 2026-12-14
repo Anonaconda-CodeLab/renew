@@ -1,0 +1,77 @@
+apply plugin: 'com.android.application'
+
+android {
+    namespace = "com.anonacondacodelab.renew"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "com.anonacondacodelab.renew"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 1
+        versionName "0.0.1"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    // Release signing comes from environment variables (set by the GitHub build); without them the APK is unsigned.
+    def ks = System.getenv("LEADONE_KEYSTORE")
+    signingConfigs {
+        // Test builds while the repository is private: a separate app ("Renew (test)", com.anonacondacodelab.renew.test)
+        // signed with a fixed key kept in the repository, so each test APK updates the previous one. The key signs test
+        // builds only: it is public, and release builds never use it (they are signed with the studio's key in the
+        // protected signing environment). Removed at launch, as in Remark.
+        test {
+            storeFile file('../test.keystore')
+            storePassword 'android'
+            keyAlias 'renewtest'
+            keyPassword 'android'
+        }
+        release {
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv("LEADONE_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("LEADONE_KEY_ALIAS")
+                keyPassword System.getenv("LEADONE_KEY_PASSWORD")
+            }
+        }
+    }
+    dependenciesInfo {
+        includeInApk = false      // no Google-encrypted dependency block (F-Droid requirement)
+        includeInBundle = false
+    }
+    buildTypes {
+        // a debug build installs beside the official app as "Renew (test)" and can never update it
+        debug {
+            applicationIdSuffix '.test'
+            signingConfig signingConfigs.test
+        }
+        release {
+            if (ks) signingConfig signingConfigs.release
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'

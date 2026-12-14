@@ -1,0 +1,43 @@
+name: CI
+# Adapted from Remark's ci.yml (Remark 1.0.0), with Flatbed 1.0.4's check that the build leaves no files behind.
+# Runs the tests on every push and pull request (they build dist/ first; dist/ is not committed: Cloudflare Pages and
+# the Android workflows build it). Actions are pinned to exact commits (the comment names the release).
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [20, 22]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444   # v5.0.0
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm test
+      - name: The build and tests leave no new or changed files (dist/ is ignored on purpose)
+        run: |
+          if [ -n "$(git status --porcelain --untracked-files=all)" ]; then
+            git status --short --untracked-files=all; echo "::error::Files changed or left behind; ignore or commit them"; exit 1
+          fi
+  # Commits in the studio's repositories are authored as Claude or with the studio's GitHub no-reply address, never
+  # with a personal email address. This flags any commit that isn't (GitHub's own merges are allowed).
+  authors:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check commit author and committer addresses
+        run: |
+          ok='^(noreply@anthropic\.com|342939898\+Anonaconda-CodeLab@users\.noreply\.github\.com|noreply@github\.com)$'
+          bad=$(git log --format='%h %ae%n%h %ce' | while read h e; do echo "$e" | grep -Eq "$ok" || echo "$h"; done | sort -u)
+          if [ -n "$bad" ]; then echo "::error::Commits with another email address: $(echo $bad)"; exit 1; fi
+          echo "All commits use the approved addresses."
