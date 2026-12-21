@@ -1,6 +1,6 @@
 {
   "name": "renew-android",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "private": true,
   "description": "Android build of Renew (Capacitor wrapper around ../dist)",
   "license": "GPL-3.0-or-later",

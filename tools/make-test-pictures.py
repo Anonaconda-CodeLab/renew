@@ -92,6 +92,20 @@ def passport(mrz=True):
     return img
 
 
+def visa():
+    img = Image.new('L', (1500, 640), 247)
+    d = ImageDraw.Draw(img)
+    text(d, (60, 40), 'UTOPIA   VISA   SPECIMEN', 44)
+    text(d, (60, 130), "Valid from / Du", 24); text(d, (620, 130), "Until / Jusqu'au", 24)
+    text(d, (60, 162), '01 JUL /JUIL 2026', 34); text(d, (620, 162), '30 JUN /JUIN 2027', 34)
+    text(d, (60, 260), 'Surname, given names / Nom, prénoms', 24); text(d, (60, 292), 'SPECIMEN, TEST', 34)
+    l1 = 'V<UTOSPECIMEN<<TEST'.ljust(44, '<')
+    doc, birth, exp = 'V0000000<', '800101', '270630'
+    l2 = (doc + check(doc) + 'UTO' + birth + check(birth) + 'F' + exp + check(exp)).ljust(44, '<')
+    text(d, (60, 450), l1, 46, mono=True); text(d, (60, 525), l2, 46, mono=True)
+    return img
+
+
 def thai_id():
     img = Image.new('L', (1400, 760), 248)
     d = ImageDraw.Draw(img)
@@ -120,4 +134,5 @@ if __name__ == '__main__':
     save('passport-specimen.pgm.gz', passport())
     save('passport-specimen-no-mrz.pgm.gz', passport(mrz=False))
     save('thai-id-specimen.pgm.gz', thai_id())
+    save('visa-specimen.pgm.gz', visa())
     save('insurance-specimen.pgm.gz', insurance())

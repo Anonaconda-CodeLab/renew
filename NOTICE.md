@@ -40,7 +40,8 @@ site's `tools/md.mjs`; the release, test-APK and CI workflows from Remark.
 ## Test pictures (not part of the app)
 `tests/fixtures/*.pgm.gz` are made-up specimen documents drawn by `tools/make-test-pictures.py` with the app's own
 fonts and, for the machine-readable lines, DejaVu Sans Mono (Bitstream Vera licence), a system font that is only drawn
-into these test pictures and never shipped. They hold no real person's data.
+into these test pictures and never shipped. They hold no real person's data. `tests/fixtures/photo-*.jpg` are the owner's phone photos of the printed made-up
+specimens (`tools/make-print-specimens.py`), stored greyscale and without any hidden data.
 
 ## Android app only
 The APK adds these (web users don't get this code). Their texts are on the Licences screen in the Android app and in

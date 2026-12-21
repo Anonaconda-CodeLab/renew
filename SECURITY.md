@@ -16,6 +16,29 @@
 - **Translation.** Your cards, names, numbers and notes are marked `translate="no"`, so a browser's translate feature,
   which sends page text to an online service, leaves them out.
 
+## Stored data and the passphrase (`src/store.js`, `src/crypto.js`)
+- **Where:** the browser's own database (IndexedDB) for the web version; the same database inside the Android app's
+  private storage for the APK (Android's app backup is off). Nothing is sent anywhere.
+- **Always readable on the device:** each card's name, person, kind, dates and reminder settings, so the timeline and
+  the reminders work while Renew is locked.
+- **With a passphrase (optional):** document numbers, notes and photos are encrypted, each as its own piece, with
+  AES-256-GCM under a random 256-bit data key, a fresh random 96-bit nonce per piece, and the piece's place (card and
+  field) as associated data, so a piece moved to another card or field fails to open. The passphrase (Unicode NFC)
+  only locks the data key: PBKDF2-HMAC-SHA256, 600,000 rounds by default, random 128-bit salt, the data key wrapped with
+  AES-256-GCM. Changing the passphrase re-wraps the data key only. A wrong passphrase fails the GCM check; nothing
+  stored helps a guesser more than the wrapped key itself. Locks record their method and round count; counts outside
+  100,000–10,000,000 are refused. The data key is a non-extractable Web Crypto key, kept in memory only while unlocked.
+  All primitives are the browser's own Web Crypto; the tests check them against RFC 7914's PBKDF2-SHA256 vectors and
+  the GCM specification's test cases.
+- **Without a passphrase:** photos rely on the device's own protection (Android's app sandbox and disk encryption, or
+  the browser's profile). Renew says so where the passphrase is offered.
+- **Forgotten passphrase:** the sealed parts can't be recovered by anyone, Renew included; names and dates remain.
+- **Backups:** one file. With a passphrase it holds only the lock and the whole backup encrypted with the data key,
+  so nothing in it (not even a card's name) can be read without the passphrase. Without one it is plain, and Renew
+  warns before saving it. Restoring reads, decrypts and checks the whole file (every card through the same checks as
+  typed input, every piece's place and size, every sealed piece opened) before anything on the device is replaced, and
+  then replaces everything in one database transaction.
+
 ## Android app
 - **Screen marked secure** (`FLAG_SECURE`): screenshots, screen recordings and casting of Renew come out black, and
   its recent-apps preview is blank. The web version can't do this (browsers offer no such setting).

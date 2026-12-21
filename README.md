@@ -27,7 +27,15 @@ the text-recognition engine. The typefaces, the engine and its language files ar
   lines (every ICAO layout, check digits verified; only the expiry and the kind of document come out) and labelled
   dates in English, Thai and passport French (Buddhist-era years, Thai digits, periods, card dates). A date that could
   be read either way is returned with both readings. Tested on made-up specimens drawn by
-  `tools/make-test-pictures.py` (`tests/dates.test.mjs`, `tests/dates-ocr.test.mjs`).
+  `tools/make-test-pictures.py` (`tests/dates.test.mjs`, `tests/dates-ocr.test.mjs`). Printable specimens for camera
+  tests: `tools/make-print-specimens.py`; the owner's photos of them run through the app's photo path with
+  `node tools/check-photos.mjs` (needs ImageMagick).
+- `src/crypto.js`: the optional passphrase (PBKDF2-SHA256, 600,000 rounds, locking a random data key; AES-256-GCM
+  for numbers, notes and photos, each tied to its card and field), on the browser's own Web Crypto.
+- `src/cards.js`: what a card is, checked before it is kept, and its dates: reminder days, Overdue / Due soon /
+  Later, renewing, repeats.
+- `src/store.js`: keeping cards on the device (IndexedDB), readable names and dates, sealed private parts, backup and
+  restore in one file. `python3 tools/check-store-browser.py` checks it on a real browser database in Chrome.
 - `src/app.js`, `src/body.html`: the page.
 - `mobile/`: the Android app ([Capacitor](https://capacitorjs.com)), no internet permission and no camera permission
   (photos are taken by the phone's own camera app). See `mobile/README.md`.

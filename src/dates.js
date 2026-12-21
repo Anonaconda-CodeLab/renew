@@ -100,7 +100,8 @@ const RenewDates = (() => {
     if (s.length === 2) return thai ? 2500 + n - 543 : 2000 + n;
     return NaN;
   }
-  const NUM_DATE = /(?<![\d.\/-])(\d{1,4})\s?([./-])\s?(\d{1,2})\s?\2\s?(\d{2,4})(?![\d.\/])/g;
+  // (not straight after a lone number: "30 9.8. 2572" is a Thai month the engine garbled, not a date)
+  const NUM_DATE = /(?<![\d.\/-]|\d\s)(\d{1,4})\s?([./-])\s?(\d{1,2})\s?\2\s?(\d{2,4})(?![\d.\/])/g;
   const TEXT_DMY = new RegExp(`(?<!\\d)(\\d{1,2})(?:st|nd|rd|th)?\\s*[-.]?\\s*(${MON})\\s*[-.,]?\\s*(\\d{4}|\\d{2})(?!\\d)`, 'gi');
   const TEXT_MDY = new RegExp(`(${MON})\\s*(\\d{1,2})(?:st|nd|rd|th)?\\s*,?\\s*(\\d{4})(?!\\d)`, 'gi');
   const MONTH_YEAR = new RegExp(`(${MON})\\s*[-.,]?\\s*(\\d{4})(?!\\d)`, 'gi');
@@ -120,12 +121,12 @@ const RenewDates = (() => {
     TEXT_DMY.lastIndex = 0;
     while ((m = TEXT_DMY.exec(text))) {
       const mo = monthOf(m[2]), thai = /[\u0E00-\u0E7F]/.test(m[2]), y = year(m[3], thai), d = +m[1];
-      if (mo && realDate(y, mo, d)) add(m, [iso(y, mo, d)]);
+      if (mo && realDate(y, mo, d)) add(m, [iso(y, mo, d)], { worded: true });
     }
     TEXT_MDY.lastIndex = 0;
     while ((m = TEXT_MDY.exec(text))) {
       const mo = monthOf(m[1]), y = year(m[3], false), d = +m[2];
-      if (mo && realDate(y, mo, d)) add(m, [iso(y, mo, d)]);
+      if (mo && realDate(y, mo, d)) add(m, [iso(y, mo, d)], { worded: true });
     }
     NUM_DATE.lastIndex = 0;
     while ((m = NUM_DATE.exec(text))) {
@@ -155,7 +156,7 @@ const RenewDates = (() => {
 
   // ---------- labels ----------
   const LABELS = {
-    expiry: /date\s*of\s*expir[a-z]*|expir[a-z]*\s*date|expir(?:y|es?|ation)|(?<![a-z])exp\.?(?![a-z])|valid\s*(?:until|till|thru|through|to)|good\s*thru|renew(?:al)?\s*(?:date|by|due)|due\s*date|due\s*(?:on|by)|date\s*d['’]\s*expiration|valable\s*jusqu|หมด\s*อายุ|ใช้\s*ได้\s*(?:จน\s*)?ถึง|สิ้น\s*อายุ|วัน\s*สิ้นสุด|ครบ\s*กำหนด/i,
+    expiry: /date\s*of\s*expir[a-z]*|expir[a-z]*\s*date|expir(?:y|es?|ation)|(?<![a-z])exp\.?(?![a-z])|valid\s*(?:until|till|thr[uy]|through|to)|good\s*thr[uy]|renew(?:al)?\s*(?:date|by|due)|due\s*date|due\s*(?:on|by)|date\s*d['’]\s*expiration|valable\s*jusqu|(?<![a-z])until(?![a-z])|(?<![a-z])jusqu|หมด\s*อายุ|ใช้\s*ได้\s*(?:จน\s*)?ถึง|สิ้น\s*อายุ|วัน\s*สิ้นสุด|ครบ\s*กำหนด/i,
     issue: /date\s*of\s*issue|issue\s*date|date\s*issued|issued(?:\s*on)?|date\s*de\s*d[ée]livrance|วัน\s*ออก\s*บัตร|วัน\s*ที่\s*ออก|ออก\s*ให้\s*เมื่อ|วัน\s*อนุญาต/i,
     birth: /date\s*of\s*birth|birth|(?<![a-z])dob(?![a-z])|born|date\s*de\s*naissance|เกิด\s*วัน\s*ที่|วัน\s*เกิด/i,
     period: /period|cover(?:ed|age)?|insured|policy|(?<![a-z])from(?![a-z])|ระยะ\s*เวลา|คุ้ม\s*ครอง|ตั้ง\s*แต่/i,
@@ -171,13 +172,14 @@ const RenewDates = (() => {
     return out.sort((a, b) => a.start - b.start);
   }
 
-  // labels that overlap or sit next to each other with nothing but punctuation between ("Date of expiry / Date
-  // d'expiration", "วันบัตรหมดอายุ Date of Expiry") are one field
+  // labels of one field: overlapping ones, and the same kind in a row ("Date of expiry / Date d'expiration")
   function dedupeFields(ls) {
     const out = [];
     for (const l of ls) {
       const last = out[out.length - 1];
-      if (last && last.kind === l.kind && (l.start < last.end + 4)) { last.end = Math.max(last.end, l.end); continue; }
+      // the same kind twice in a row is one field, whatever the engine read between (Thai and English halves of one
+      // label, "วันบัตรหมดอายุ … Date of Expiry"); two different fields side by side always differ in kind
+      if (last && last.kind === l.kind) { last.end = Math.max(last.end, l.end); continue; }
       if (last && l.start < last.end) continue;   // a shorter label inside a longer one ("exp" in "expiry")
       out.push(Object.assign({}, l));
     }
@@ -241,12 +243,16 @@ const RenewDates = (() => {
         // dates below are paired in order (left to right).
         const before = ls.filter(l => l.end <= d.start && l.kind !== 'lifelong').pop();
         let label = before ? before.kind : null, how = before ? 'same-line' : null;
-        if (!label && li > 0 && !ls.length) {
-          const above = labelsIn(lines[li - 1].text).filter(l => l.kind !== 'lifelong');
-          const aboveDates = datesIn(lines[li - 1].text, order);
+        // the line above, or the one above that when the engine put a line of photo noise (no label, no date) between
+        let up = li - 1;
+        if (up > 0 && !labelsIn(lines[up].text).length && !datesIn(lines[up].text, order).length) up--;
+        if (!label && up >= 0 && !ls.length) {
+          const above = labelsIn(lines[up].text).filter(l => l.kind !== 'lifelong');
+          const aboveDates = datesIn(lines[up].text, order);
           const fields = dedupeFields(above);
           if (fields.length && !aboveDates.length) {
-            const pick = fields.length === ds.length ? fields[di] : di === 0 && fields.length === 1 ? fields[0] : null;
+            // one field above: every date on the line is its (Thai and English twins); several: paired in order
+            const pick = fields.length === 1 ? fields[0] : fields.length === ds.length ? fields[di] : null;
             if (pick) { label = pick.kind; how = 'line-above'; }
           }
         }
@@ -255,25 +261,61 @@ const RenewDates = (() => {
         const inRange = prev && RANGE_JOIN.test(line.text.slice(prev.end, d.start));
         if (inRange && label !== 'birth') { label = label === 'issue' || label === 'period' || label === 'expiry' || !label ? 'range-end' : label; how = how || 'range'; }
         if (d.cardStyle && label !== 'expiry') return;   // "03/28" alone is too easily something else
-        found.push({ line: li, start: d.start, end: d.end, options: d.options, monthOnly: !!d.monthOnly, label, how });
+        found.push({ line: li, start: d.start, end: d.end, options: d.options, monthOnly: !!d.monthOnly, worded: !!d.worded, label, how });
       });
     });
     // other dates the page shows, for the person to pick from; dates labelled as a birth date are left out entirely
     result.candidates = found.filter(f => f.label !== 'birth').map(f => ({ date: f.options[0], options: f.options, label: f.label, line: f.line }));
 
     const score = f => f.label === 'expiry' ? (f.how === 'same-line' ? 4 : 3) : f.label === 'range-end' ? 2 : 0;
-    const best = found.filter(f => score(f) > 0).sort((a, b) => score(b) - score(a) || (b.options[0] > a.options[0] ? 1 : -1))[0];
+    const best = found.filter(f => score(f) > 0)
+      .sort((a, b) => score(b) - score(a) || (b.worded - a.worded) || (b.options[0] > a.options[0] ? 1 : -1))[0];
+    // the other expiry dates on the same line (Thai and English twins): they should say the same
+    const twins = best ? found.filter(f => f !== best && f.line === best.line && f.label === best.label) : [];
     if (best) {
+      // cross-checks, because a misread digit is worse than nothing (a photo of a specimen card gave "2009" for 2029):
+      // (1) a Buddhist-era year printed beside the date (the Thai twin of an English date) must agree with it;
+      // (2) an expiry can't come before the document's issue date. When either fails, the date is marked uncertain,
+      // the other reading is offered, and the one that passes both checks comes first; the app then asks.
+      let options = best.options.slice();
+      const doubts = [];
+      const issued = found.filter(f => f.label === 'issue').map(f => f.options[0]).sort().pop();
+      const near = lines[best.line].text.slice(Math.max(0, best.start - 40), best.end + 40);
+      for (const m of near.matchAll(/(?<!\d)(2[4-7]\d\d)(?!\d)/g)) {
+        const ce = String(+m[1] - 543);
+        if (!options.some(o => o.startsWith(ce))) {
+          const alt = ce + options[0].slice(4);
+          if (realDate(+ce, +alt.slice(5, 7), +alt.slice(8, 10))) { options.push(alt); doubts.push('year'); }
+        }
+      }
+      for (const t of twins) if (!t.options.some(o => options.includes(o))) { options.push(...t.options); doubts.push('twins-differ'); }
+      if (issued && options[0] <= issued) doubts.push('before-issue');
+      if (doubts.length) {
+        const passes = o => !issued || o > issued;
+        options = [...new Set(options)].sort((a, b) => passes(b) - passes(a));
+      }
       result.expiry = {
-        date: best.options[0], options: best.options, ambiguous: best.options.length > 1, monthOnly: best.monthOnly,
+        date: options[0], options, ambiguous: options.length > 1, monthOnly: best.monthOnly,
         source: best.label === 'range-end' ? 'range' : 'label', line: best.line, start: best.start, end: best.end,
         box: boxOf(lines[best.line], best.start, best.end)
       };
+      if (doubts.length) result.expiry.doubts = [...new Set(doubts)];
       result.lifelong = false;   // a date was found, so "lifelong" was only part of other text
     }
     return result;
   }
 
-  return { find, checkDigit, datesIn, labelsIn };
+  // Reading a photo: English only first, because the Thai model can turn letters of the machine-readable lines into
+  // look-alike Thai letters (F as ห, seen on a printed specimen visa, 21 Dec 2026); then, only if no such lines were
+  // found, English and Thai together for the printed labels. recognize(image, langs) is Flatbed's FlatbedOcr.recognize;
+  // it takes over the image's memory, so each pass gets its own copy.
+  async function fromPhoto(recognize, image, opts) {
+    const first = find(await recognize(image.slice(), ['eng']), opts);
+    if (first.expiry && first.expiry.source === 'mrz') return first;
+    const both = find(await recognize(image.slice(), ['eng', 'tha']), opts);
+    return both.expiry || both.lifelong || !first.expiry ? both : first;
+  }
+
+  return { find, fromPhoto, checkDigit, datesIn, labelsIn };
 })();
 if (typeof globalThis !== 'undefined') globalThis.RenewDates = RenewDates;

@@ -69,6 +69,7 @@ test('labelled dates in English, the passport French, and Thai; same line or the
   assert.equal(exp('Expiry date April 15, 2031'), '2031-04-15');
   assert.equal(exp('Date of expiry / Date d\'expiration\n15 APR /AVR 2031'), '2031-04-15');
   assert.equal(exp('Date d\'expiration 15 AOÛT 2031'.replace('Û', 'U')), '2031-08-15');
+  assert.equal(exp('Valid from / Du        Until / Jusqu\'au\n01 JUL /JUIL 2026        30 JUN /JUIN 2027'), '2027-06-30', 'a visa\'s "Until" column');
   assert.equal(exp('วันหมดอายุ 15 เมษายน 2574'), '2031-04-15');
   assert.equal(exp('ใช้ได้ถึง 15 เม.ย. 2574'), '2031-04-15');
   assert.equal(exp('ใช้ได้ถึง 15 เมย 2574'), '2031-04-15', 'Thai month without its dots, as the engine may give it');
@@ -125,6 +126,40 @@ test('no label, no suggestion: unlabelled and birth dates are only listed, never
   assert.deepEqual(r.candidates.map(c => c.date), ['2026-12-01'], 'birth dates are left out entirely');
   assert.equal(exp('Date of Birth 12/08/1974'), null);
   assert.equal(exp(''), null);
+});
+
+test('cross-checks: a misread year beside its Buddhist-era twin, or before the issue date, is marked uncertain', () => {
+  // as the engine read a photographed specimen card (21 Dec 2026): the Thai month garbled, "2029" read as "2009"
+  const page = 'วันออกบัตร / Date of Issue\n30 ถย .2564 30 Sep. 2021\nวัแบัตรหมดอายุ # ไ 8 ๒ Of Expiry\n30 กข .2572 30 Sep 2009';
+  const e = find(page).expiry;
+  assert.equal(e.ambiguous, true);
+  assert.deepEqual(e.options, ['2029-09-30', '2009-09-30'], 'the reading that passes both checks first');
+  assert.deepEqual(e.doubts, ['year', 'before-issue']);
+  // agreeing twins raise no doubt
+  const ok = find('วันบัตรหมดอายุ / Date of Expiry 30 ก.ย. 2572 30 Sep. 2029').expiry;
+  assert.equal(ok.ambiguous, false); assert.equal(ok.doubts, undefined);
+  // an expiry before the issue date, with nothing else to offer, is still flagged
+  const before = find('Date of issue 01/02/2025\nDate of expiry 01/02/2015').expiry;
+  assert.deepEqual(before.doubts, ['before-issue']);
+});
+
+test('Thai and English twins under one label: a garbled Thai month is not a date; twins that disagree raise a doubt', () => {
+  // as read from a photographed specimen card (21 Dec 2026): "ก.ย." came out as "9.8."
+  const card = 'วันออกบัตร / Date of Issue\n30 ถย .2564 30 Sep. 2021\nวันบัตรหมดอายุ / Date of Expiry\n30 9.8. 2572 30 Sep 2029';
+  const e = find(card).expiry;
+  assert.equal(e.date, '2029-09-30'); assert.equal(e.ambiguous, false);
+  // twins that really disagree: the written-out month first, the other offered, and the app asks
+  const d = find('Date of Expiry\n30/09/2029 30 Sep. 2028').expiry;
+  assert.deepEqual(d.options, ['2028-09-30', '2029-09-30']); assert.deepEqual(d.doubts, ['twins-differ']);
+});
+
+test('a line of photo noise between the label and its date is passed over (one line at most)', () => {
+  assert.equal(exp('Date of Expiry\neee ie\n30 Sep. 2029'), '2029-09-30');
+  assert.equal(exp('Date of Expiry\neee ie\nae a\n30 Sep. 2029'), null, 'two noise lines: too far to be sure');
+});
+
+test('one-letter slips in labels: "VALID THRY" (read from a photographed card)', () => {
+  assert.equal(exp('VALID THRY 08/29'), '2029-08-31');
 });
 
 test('impossible dates are not dates (31 April, 29 February outside a leap year)', () => {

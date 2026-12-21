@@ -1,0 +1,104 @@
+// Copyright (C) 2026 Anonaconda Code Lab · SPDX-License-Identifier: GPL-3.0-or-later
+// Cards and their dates (src/cards.js): checking what is kept, reminder days, groups, renewing and repeats.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+vm.runInThisContext(readFileSync(new URL('../src/cards.js', import.meta.url), 'utf8'));
+const K = globalThis.RenewCards;
+const card = i => K.make(Object.assign({ name: 'Test', kind: 'document' }, i), new Date('2026-12-21T12:00:00')).card;
+
+test('making a card: unknown fields dropped, text trimmed and limited, dates checked', () => {
+  const { card: c, problems } = K.make({ name: '  Passport\u0000 ', kind: 'document', type: 'passport', expires: '2031-04-15',
+    issued: '2021-04-15', person: 'Me', note: 'x'.repeat(5000), evil: '<script>', number: ' AB12 ' });
+  assert.deepEqual(problems, []);
+  assert.equal(c.name, 'Passport'); assert.equal(c.number, 'AB12'); assert.equal(c.note.length, 2000);
+  assert.ok(!('evil' in c)); assert.match(c.id, /^[0-9a-f]{24}$/); assert.equal(c.v, 1);
+  assert.deepEqual(K.make({ kind: 'spaceship', type: 'passport', name: 'x' }).card.kind, 'other');
+  assert.equal(K.make({ kind: 'insurance', type: 'passport', name: 'x' }).card.type, '', 'types are for documents');
+});
+
+test('making a card: what the screen should point out', () => {
+  assert.deepEqual(K.make({ name: '' }).problems, ['name']);
+  assert.deepEqual(K.make({ name: 'x', expires: '2031-02-30' }).problems, ['expires']);
+  assert.deepEqual(K.make({ name: 'x', issued: '2031-04-15', expires: '2021-04-15' }).problems, ['expires-before-issued']);
+  assert.deepEqual(K.make({ name: 'x', lifelong: true, expires: '2031-04-15' }).card.expires, null, 'lifelong cards have no expiry');
+});
+
+test('default reminders: 60, 30, 14, 7, 2 and 1 day; passports also 9 months', () => {
+  assert.deepEqual(card({ expires: '2027-06-30' }).reminders.map(r => r.n), [60, 30, 14, 7, 2, 1]);
+  const p = card({ type: 'passport', expires: '2031-04-15' });
+  assert.deepEqual(K.reminderDays(p), ['2030-07-15', '2031-02-14', '2031-03-16', '2031-04-01', '2031-04-08', '2031-04-13', '2031-04-14']);
+});
+
+test('reminders can be changed per card; nonsense is dropped', () => {
+  const c = card({ expires: '2027-01-31', reminders: [{ n: 3, unit: 'days' }, { n: 3, unit: 'days' }, { n: -1, unit: 'days' }, { n: 1, unit: 'weeks' }, { n: 2, unit: 'months' }] });
+  assert.deepEqual(c.reminders, [{ n: 3, unit: 'days' }, { n: 2, unit: 'months' }]);
+  assert.deepEqual(K.reminderDays(c), ['2026-11-30', '2027-01-28'], '31 Jan minus 2 months is 30 Nov');
+  assert.deepEqual(card({ expires: '2027-01-31', reminders: [] }).reminders, [], 'no reminders at all is allowed');
+});
+
+test('month arithmetic keeps the month: the 31st becomes the last day of a shorter month', () => {
+  assert.equal(K.addMonths('2027-03-31', -1), '2027-02-28');
+  assert.equal(K.addMonths('2028-03-31', -1), '2028-02-29');
+  assert.equal(K.addMonths('2027-01-31', 1), '2027-02-28');
+  assert.equal(K.addMonths('2027-12-15', 1), '2028-01-15');
+  assert.equal(K.addMonths('2031-04-15', -9), '2030-07-15');
+  assert.equal(K.addDays('2027-03-01', -1), '2027-02-28');
+});
+
+test('the daily check: reminders since the last check, one per card, missed days made up', () => {
+  const c = card({ expires: '2027-01-31' });   // reminders 2 Dec, 1 Jan, 17 Jan, 24 Jan, 29 Jan, 30 Jan
+  assert.equal(K.remindersBetween(c, '2026-11-30', '2026-12-01'), null);
+  assert.equal(K.remindersBetween(c, '2026-12-01', '2026-12-02'), '2026-12-02');
+  assert.equal(K.remindersBetween(c, '2026-12-02', '2026-12-03'), null, 'not twice');
+  assert.equal(K.remindersBetween(c, '2026-12-25', '2027-01-25'), '2027-01-24', 'phone off for a month: the latest one, once');
+  assert.equal(K.remindersBetween(card({ lifelong: true }), '2000-01-01', '2100-01-01'), null);
+});
+
+test('groups and the timeline: overdue, due soon, later, no date, lifelong', () => {
+  const day = '2026-12-21';
+  const c = {
+    over: card({ name: 'Old visa', expires: '2026-12-01' }), soon: card({ name: 'Insurance', expires: '2027-01-31' }),
+    passport: card({ name: 'Passport', type: 'passport', expires: '2027-08-01' }), later: card({ name: 'Licence', expires: '2029-11-12' }),
+    none: card({ name: 'Club' }), life: card({ name: 'ID', lifelong: true })
+  };
+  assert.equal(K.group(c.over, day), 'overdue'); assert.equal(K.group(c.soon, day), 'soon');
+  assert.equal(K.group(c.passport, day), 'soon', 'a passport is due soon from its 9-month reminder');
+  assert.equal(K.group(c.later, day), 'later'); assert.equal(K.group(c.none, day), 'nodate'); assert.equal(K.group(c.life, day), 'lifelong');
+  assert.equal(K.group(card({ expires: day }), day), 'soon', 'expiring today is not yet overdue');
+  assert.deepEqual(K.timeline(Object.values(c).reverse(), day).map(x => x.name), ['Old visa', 'Insurance', 'Passport', 'Licence', 'Club', 'ID']);
+  assert.equal(K.daysLeft(c.soon, day), 41); assert.equal(K.daysLeft(c.over, day), -20); assert.equal(K.daysLeft(c.life, day), null);
+  assert.equal(K.nextReminder(c.soon, day), '2027-01-01');
+});
+
+test('renewing: the new date must be later; the old one goes into the history', () => {
+  const c = card({ expires: '2027-01-31', issued: '2026-02-01' });
+  const r = K.renew(c, '2028-01-31', '2027-01-20');
+  assert.equal(r.expires, '2028-01-31'); assert.deepEqual(r.history, [{ expires: '2027-01-31', renewed: '2027-01-20' }]);
+  assert.equal(r.issued, '2027-01-20');
+  assert.equal(c.expires, '2027-01-31', 'the original card is left as it was');
+  assert.throws(() => K.renew(c, '2026-01-31', '2027-01-20'), RangeError);
+  assert.throws(() => K.renew(c, 'soon', '2027-01-20'), RangeError);
+});
+
+test('repeating cards: the next date by the rule, past dates skipped', () => {
+  const tax = card({ kind: 'vehicle', expires: '2027-03-31', repeat: { every: 1, unit: 'years' } });
+  assert.equal(K.nextByRepeat(tax, '2027-03-01'), '2028-03-31');
+  assert.equal(K.nextByRepeat(tax, '2029-06-01'), '2030-03-31', 'renewed late: the first date after today');
+  const sub = card({ kind: 'renewal', expires: '2027-01-31', repeat: { every: 1, unit: 'months' } });
+  assert.equal(K.nextByRepeat(sub, '2027-01-15'), '2027-02-28');
+  assert.equal(card({ repeat: { every: 0, unit: 'years' } }).repeat, null);
+  assert.equal(K.nextByRepeat(card({ expires: '2027-01-31' }), '2027-01-01'), null);
+});
+
+test('search: name, person, kind and type, any case', () => {
+  const c = card({ name: 'Car tax', person: 'Somchai', kind: 'vehicle' });
+  for (const q of ['car', 'SOMCHAI', 'vehicle', '', '  ']) assert.equal(K.matches(c, q), true, q);
+  assert.equal(K.matches(c, 'passport'), false);
+});
+
+test('today is the phone\'s own date, not UTC (a reminder must not move a day near midnight)', () => {
+  const late = new Date(2026, 11, 21, 23, 30);   // 23:30 local time on 21 Dec
+  assert.equal(K.today(late), '2026-12-21');
+});

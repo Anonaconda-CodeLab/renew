@@ -73,6 +73,22 @@ test('Thai ID-style card (specimen), Thai lines only: the Buddhist-era date is e
   assert.equal(D.find(thai, { today: '2026-12-21' }).expiry.date, '2027-08-06');
 });
 
+test('visa (specimen): read in two passes, English first, so the Thai model can\'t spoil the machine-readable lines', async () => {
+  let calls = 0;
+  const recognize = async (img, langs) => { calls++; return eng.recognize(img, langs); };
+  const r = await D.fromPhoto(recognize, picture('visa-specimen'), { today: '2026-12-21' });
+  assert.equal(r.expiry.date, '2027-06-30'); assert.equal(r.expiry.source, 'mrz'); assert.equal(r.expiry.kind, 'visa');
+  assert.equal(calls, 1, 'one pass is enough when machine-readable lines are found');
+});
+
+test('two passes: a document without machine-readable lines gets the English and Thai pass', async () => {
+  const langs = [];
+  const recognize = async (img, l) => { langs.push(l.join('+')); return eng.recognize(img, l); };
+  const r = await D.fromPhoto(recognize, picture('thai-id-specimen'), { today: '2026-12-21' });
+  assert.equal(r.expiry.date, '2027-08-06');
+  assert.deepEqual(langs, ['eng', 'eng+tha']);
+});
+
 test('insurance certificate (specimen): the end of the period of insurance', () => {
   const e = read(picture('insurance-specimen'), ['eng']).expiry;
   assert.equal(e.date, '2027-03-31'); assert.equal(e.source, 'range');
