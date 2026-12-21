@@ -1,0 +1,161 @@
+// Copyright (C) 2026 Anonaconda Code Lab · SPDX-License-Identifier: GPL-3.0-or-later
+// The date finder (src/dates.js). Machine-readable lines use ICAO Doc 9303's published specimens ("Anna Maria
+// Eriksson" of Utopia, UTO): their check digits are known answers. Everything else is made-up text, never a real
+// document.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+vm.runInThisContext(readFileSync(new URL('../src/dates.js', import.meta.url), 'utf8'));
+const D = globalThis.RenewDates;
+const TODAY = '2026-12-21';
+const find = (x, o) => D.find(x, Object.assign({ today: TODAY }, o));
+const exp = (x, o) => { const e = find(x, o).expiry; return e && e.date; };
+
+// ICAO Doc 9303 specimens
+const TD3 = ['P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<', 'L898902C36UTO7408122F1204159ZE184226B<<<<<10'];
+const TD2 = ['I<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<', 'D231458907UTO7408122F1204159<<<<<<<6'];
+const TD1 = ['I<UTOD231458907<<<<<<<<<<<<<<<', '7408122F1204159UTO<<<<<<<<<<<6', 'ERIKSSON<<ANNA<MARIA<<<<<<<<<<'];
+const MRVA = ['V<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<', 'L8988901C4XXX4009078F96121096ZE184226B<<<<<<'];
+const MRVB = ['V<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<', 'L8988901C4XXX4009078F9612109<<<<<<<<'];
+
+test('check digits (7-3-1) match ICAO\'s specimens', () => {
+  assert.equal(D.checkDigit('L898902C3'), 6);
+  assert.equal(D.checkDigit('740812'), 2);
+  assert.equal(D.checkDigit('120415'), 9);
+  assert.equal(D.checkDigit('ZE184226B<<<<<'), 1);
+  assert.equal(D.checkDigit('L898902C36' + '7408122' + '1204159ZE184226B<<<<<1'), 0, 'TD3 composite');
+  assert.equal(D.checkDigit('D23145890'), 7);
+  assert.equal(D.checkDigit('400907'), 8);
+  assert.equal(D.checkDigit('961210'), 9);
+});
+
+test('machine-readable lines: every ICAO layout gives the expiry and the kind of document', () => {
+  for (const [lines, date, kind] of [[TD3, '2012-04-15', 'passport'], [TD2, '2012-04-15', 'id'], [TD1, '2012-04-15', 'id'],
+    [MRVA, '1996-12-10', 'visa'], [MRVB, '1996-12-10', 'visa']]) {
+    const e = find(lines.join('\n')).expiry;
+    assert.equal(e.date, date, lines[0]); assert.equal(e.kind, kind, lines[0]); assert.equal(e.source, 'mrz');
+    assert.equal(e.ambiguous, false);
+  }
+});
+
+test('machine-readable lines: nothing personal comes out (no name, number or birth date)', () => {
+  const r = JSON.stringify(find(TD3.join('\n')));
+  for (const s of ['ERIKSSON', 'ANNA', 'L898902C3', '740812', '1974', 'ZE184226B']) assert.ok(!r.includes(s), s);
+});
+
+test('machine-readable lines: recognition slips are repaired only where the check digits then agree', () => {
+  const future = ['P<UTOSPECIMEN<<TEST<<<<<<<<<<<<<<<<<<<<<<<<<', 'X0000000<1UTO8001014F3104150<<<<<<<<<<<<<<02'];
+  assert.equal(D.checkDigit('X0000000<'), 1); assert.equal(D.checkDigit('800101'), 4); assert.equal(D.checkDigit('310415'), 0);
+  assert.equal(exp(future.join('\n')), '2031-04-15');
+  // O for 0, S for 5, « for <, K for the < in the sex field, spaces and lowercase from the engine
+  assert.equal(exp(['P«UTOSPECIMEN««TEST', 'X0000000<1UTO8OO1014F31O4l50«« «««««'].join('\n')), '2031-04-15');
+  assert.equal(exp('x0000000<1uto 800101 4 k 310415 0 <<<<<<<<'), '2031-04-15');
+  // a digit misread as another digit breaks a check digit: no date at all rather than a wrong one
+  assert.equal(exp(['P<UTOSPECIMEN<<TEST<<<<<', 'X0000000<1UTO8001014F3104160<<<<<<<<<<<<<<02'].join('\n')), null);
+  assert.equal(exp('X0000000<1UTO8001014F3194150<<<<<<<<<<<<<<02'), null, '9 for 0 in the month');
+  // ordinary text with a long number doesn't count as a machine-readable line
+  assert.equal(exp('Invoice 8001014031041570000 total 120,00'), null);
+});
+
+test('machine-readable lines win over a printed date elsewhere on the page', () => {
+  assert.equal(exp(['Date of expiry 01 JAN 2040', ...TD3].join('\n')), '2012-04-15');
+});
+
+test('labelled dates in English, the passport French, and Thai; same line or the line below', () => {
+  assert.equal(exp('Date of expiry: 15/04/2031'), '2031-04-15');
+  assert.equal(exp('EXPIRES 2031-04-15'), '2031-04-15');
+  assert.equal(exp('Valid until 15 April 2031'), '2031-04-15');
+  assert.equal(exp('Expiry date April 15, 2031'), '2031-04-15');
+  assert.equal(exp('Date of expiry / Date d\'expiration\n15 APR /AVR 2031'), '2031-04-15');
+  assert.equal(exp('Date d\'expiration 15 AOÛT 2031'.replace('Û', 'U')), '2031-08-15');
+  assert.equal(exp('วันหมดอายุ 15 เมษายน 2574'), '2031-04-15');
+  assert.equal(exp('ใช้ได้ถึง 15 เม.ย. 2574'), '2031-04-15');
+  assert.equal(exp('ใช้ได้ถึง 15 เมย 2574'), '2031-04-15', 'Thai month without its dots, as the engine may give it');
+  assert.equal(exp('วันสิ้นอายุ ๑๕ เม.ย. ๒๕๗๔'), '2031-04-15', 'Thai digits');
+  assert.equal(exp('หมดอายุ 15/04/2574'), '2031-04-15', 'Buddhist-era year in numbers');
+  assert.equal(exp('หมดอายุ 6 ส.ค. 70'), '2027-08-06', 'two-digit Buddhist-era year with a Thai month');
+});
+
+test('passport layout: issue and expiry side by side, their dates on the line below, paired in order', () => {
+  const page = 'Date of issue / Date de délivrance        Date of expiry / Date d\'expiration\n15 APR /AVR 2021        15 APR /AVR 2031';
+  assert.equal(exp(page), '2031-04-15');
+  assert.equal(exp('Date of expiry      Date of issue\n15 APR 2031      15 APR 2021'), '2031-04-15');
+});
+
+test('a Thai ID card (made-up): the Thai and English expiry are the same date; birth and issue dates are ignored', () => {
+  const card = ['เกิดวันที่ 12 ส.ค. 2517', 'Date of Birth 12 Aug. 1974', 'วันออกบัตร 6 ส.ค. 2561', 'Date of Issue 6 Aug. 2018',
+    'วันบัตรหมดอายุ 6 ส.ค. 2570', 'Date of Expiry 6 Aug. 2027'].join('\n');
+  const r = find(card);
+  assert.equal(r.expiry.date, '2027-08-06');
+  assert.equal(r.expiry.ambiguous, false);
+  assert.equal(r.lifelong, false);
+});
+
+test('lifelong cards: no expiry, said so', () => {
+  const r = find('วันบัตรหมดอายุ ตลอดชีพ\nDate of Expiry LIFELONG');
+  assert.equal(r.expiry, null); assert.equal(r.lifelong, true);
+});
+
+test('day or month first: an ambiguous date carries both readings, the phone\'s order first', () => {
+  const r = find('Expiry 03/04/2027').expiry;
+  assert.equal(r.ambiguous, true); assert.deepEqual(r.options, ['2027-04-03', '2027-03-04']);
+  assert.deepEqual(find('Expiry 03/04/2027', { order: 'mdy' }).expiry.options, ['2027-03-04', '2027-04-03']);
+  assert.equal(find('Expiry 13/04/2027').expiry.ambiguous, false, 'day 13 can only be a day');
+  assert.equal(find('Expiry 04/13/2027').expiry.date, '2027-04-13');
+  assert.equal(find('Expiry 05/05/2027').expiry.ambiguous, false, 'both readings are the same day');
+});
+
+test('periods: the later date of "from … to …" is when it ends', () => {
+  assert.equal(exp('Period of insurance: 01/04/2026 to 31/03/2027'), '2027-03-31');
+  assert.equal(exp('ระยะเวลาเอาประกันภัย 1 เม.ย. 2569 ถึง 31 มี.ค. 2570'), '2027-03-31');
+  assert.equal(exp('Cover 01.04.2026 – 31.03.2027'), '2027-03-31');
+});
+
+test('card dates: "Valid thru 03/28" is the last day of the month, but only next to an expiry label', () => {
+  const e = find('VALID THRU 03/28').expiry;
+  assert.equal(e.date, '2028-03-31'); assert.equal(e.monthOnly, true);
+  assert.equal(exp('EXP 02/2028'), '2028-02-29', 'leap year');
+  assert.equal(exp('Room 03/28'), null);
+});
+
+test('no label, no suggestion: unlabelled and birth dates are only listed, never chosen', () => {
+  const r = find('Born 12/08/1974\nPrinted 01/12/2026');
+  assert.equal(r.expiry, null);
+  assert.deepEqual(r.candidates.map(c => c.date), ['2026-12-01'], 'birth dates are left out entirely');
+  assert.equal(exp('Date of Birth 12/08/1974'), null);
+  assert.equal(exp(''), null);
+});
+
+test('impossible dates are not dates (31 April, 29 February outside a leap year)', () => {
+  assert.equal(exp('Expiry 31/04/2031'), null);
+  assert.equal(exp('Expiry 29/02/2031'), null);
+  assert.equal(exp('Expiry 29/02/2028'), '2028-02-29');
+});
+
+test('several expiry labels: the one on the same line wins, then the latest', () => {
+  assert.equal(exp('Renewal due 01/02/2027\nDate of expiry 15/04/2031'), '2031-04-15');
+});
+
+test('with word boxes from the text recognition, the result points to the date on the photo', () => {
+  const words = [
+    { text: 'Date', x: 10, y: 10, w: 40, h: 12, line: 'a' }, { text: 'of', x: 55, y: 10, w: 15, h: 12, line: 'a' },
+    { text: 'expiry', x: 75, y: 10, w: 50, h: 12, line: 'a' },
+    { text: '15', x: 10, y: 30, w: 20, h: 14, line: 'b' }, { text: 'APR', x: 35, y: 30, w: 30, h: 14, line: 'b' },
+    { text: '2031', x: 70, y: 31, w: 40, h: 14, line: 'b' }, { text: 'Seoul', x: 200, y: 30, w: 50, h: 14, line: 'b' }
+  ];
+  const e = find({ text: '', words }).expiry;
+  assert.equal(e.date, '2031-04-15');
+  assert.deepEqual(e.box, { x: 10, y: 30, w: 100, h: 15 });
+});
+
+test('hostile input: long or odd text finishes quickly and never throws', () => {
+  const t0 = Date.now();
+  for (const s of ['<'.repeat(20000), '1/'.repeat(20000), 'Expiry '.repeat(5000), '\u0E00'.repeat(20000), 'a\n'.repeat(5000), '9'.repeat(50000)])
+    assert.doesNotThrow(() => find(s));
+  assert.ok(Date.now() - t0 < 3000, 'took ' + (Date.now() - t0) + ' ms');
+  assert.doesNotThrow(() => find({ words: [{ text: null, x: 'a', line: 1 }] }));
+  assert.doesNotThrow(() => find(null));
+  assert.doesNotThrow(() => find({ words: 'x' }));
+  assert.doesNotThrow(() => find([null, 5, { text: 'Expiry 15/04/2031' }]));
+});

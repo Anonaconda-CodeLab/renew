@@ -23,6 +23,11 @@ the text-recognition engine. The typefaces, the engine and its language files ar
   changes to shared code are made in the app it comes from first, then copied here.
 - Adapted from Flatbed: `build.mjs`, `src/native.js` (the Android app's camera, file picker, saving, sharing and
   Share → Renew), `src/line.js` (the banner in LINE's built-in browser), `src/style.css` and the Android project.
+- `src/dates.js`: the date finder. Reads the expiry date from the recognised text of a photo: machine-readable
+  lines (every ICAO layout, check digits verified; only the expiry and the kind of document come out) and labelled
+  dates in English, Thai and passport French (Buddhist-era years, Thai digits, periods, card dates). A date that could
+  be read either way is returned with both readings. Tested on made-up specimens drawn by
+  `tools/make-test-pictures.py` (`tests/dates.test.mjs`, `tests/dates-ocr.test.mjs`).
 - `src/app.js`, `src/body.html`: the page.
 - `mobile/`: the Android app ([Capacitor](https://capacitorjs.com)), no internet permission and no camera permission
   (photos are taken by the phone's own camera app). See `mobile/README.md`.

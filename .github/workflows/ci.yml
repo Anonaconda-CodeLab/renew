@@ -3,6 +3,7 @@ name: CI
 # Runs the tests on every push and pull request (they build dist/ first; dist/ is not committed: Cloudflare Pages and
 # the Android workflows build it). Actions are pinned to exact commits (the comment names the release).
 on:
+  workflow_dispatch:   # pushes to renew have started no workflows so far (14 Dec 2026): CI can be run by hand
   push:
   pull_request:
 permissions:
