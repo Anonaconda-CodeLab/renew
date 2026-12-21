@@ -16,6 +16,7 @@ const file = f => readFileSync(R + f);
 vm.runInThisContext(file('src/vendor/tesseract-core-simd-lstm.js').toString(), { filename: 'tc.js' });
 vm.runInThisContext(file('src/scan.js').toString(), { filename: 'scan.js' });
 vm.runInThisContext(file('src/dates.js').toString());
+vm.runInThisContext(file('src/page.js').toString());
 await import(R + 'src/ocr-engine.js');
 const S = globalThis.FlatbedScan, D = globalThis.RenewDates;
 const gz = f => new Uint8Array(gunzipSync(file(f)));
@@ -38,6 +39,7 @@ export async function photoToPgm(f) {
     const k2 = Math.min(1, 1600 / Math.max(W, H)), fk = k2 / k;
     const fine = S.refineQuad(pixels(f, k2), r.raw.map(([x, y]) => [x * fk, y * fk]), r.tol * fk);
     q = fine ? fine.map(([x, y]) => [x / k2, y / k2]) : r.quad.map(([x, y]) => [x / k, y / k]);
+    if (!globalThis.RenewPage.usable(q, W, H)) q = S.defaultQuad(W, H);   // as the app (src/page.js, 0.1.0)
   }
   const sz = S.outputSize(q, 3000);
   const bx = Math.max(0, Math.floor(Math.min(...q.map(p => p[0])))), by = Math.max(0, Math.floor(Math.min(...q.map(p => p[1]))));

@@ -32,43 +32,52 @@ const RenewDates = (() => {
   const AS_DIGIT = { O: '0', Q: '0', D: '0', U: '0', I: '1', L: '1', T: '1', '|': '1', Z: '2', A: '4', S: '5', G: '6', B: '8' };
   const digits = s => { let o = ''; for (const c of s) { const d = c >= '0' && c <= '9' ? c : AS_DIGIT[c]; if (d === undefined) return null; o += d; } return o; };
   // a line that could be machine-readable: long, almost only capitals, digits and fillers
+  // (0.1.1) On a real passport the engine can add stray marks from the patterned background at either end of the
+  // line, so a line that fails as a whole is tried again as its longest stretch of such characters.
   function mrzClean(line) {
     const s = line.toUpperCase().replace(/[«‹＜≪]/g, '<').replace(/\s+/g, '');
     if (s.length < 25) return null;
+    const looks = t => t.length >= 25 && ((t.match(/</g) || []).length >= 2 || /\d{12}/.test(t));
     const ok = (s.match(/[A-Z0-9<]/g) || []).length;
-    return ok / s.length >= 0.9 && (s.includes('<') || /\d{12}/.test(s)) ? s.replace(/[^A-Z0-9<|]/g, '') : null;
+    if (ok / s.length >= 0.9 && looks(s)) return s.replace(/[^A-Z0-9<|]/g, '');
+    const run = (s.match(/[A-Z0-9<|]+/g) || []).sort((a, b) => b.length - a.length)[0] || '';
+    return looks(run) ? run : null;
   }
   function centuryForExpiry(yy, today) {
     const y = 2000 + yy;
     return y <= today.getUTCFullYear() + 60 ? y : 1900 + yy;
   }
   // the 15 characters every layout shares: YYMMDD c S YYMMDD c (birth, its check digit, sex, expiry, its check digit)
-  function mrzCore(s, today) {
+  // loose (0.1.1): when no line passes both checks, a window whose expiry passes its own check digit is accepted with
+  // the birth date's check failing; the result is then marked uncertain and the app asks (never a confident answer)
+  function mrzCore(s, today, loose) {
     for (let i = 0; i + 15 <= s.length; i++) {
       const w = s.slice(i, i + 15);
       const birth = digits(w.slice(0, 6)), bc = digits(w[6]), exp = digits(w.slice(8, 14)), ec = digits(w[14]);
       const sex = w[7] === 'K' ? '<' : w[7];   // '<' is often read as K
       if (!birth || !bc || !exp || !ec || !'MFX<'.includes(sex)) continue;
-      if (checkDigit(birth) !== +bc || checkDigit(exp) !== +ec) continue;
+      if (checkDigit(exp) !== +ec || (!loose && checkDigit(birth) !== +bc)) continue;
       const by = +birth.slice(0, 2), y = centuryForExpiry(+exp.slice(0, 2), today), m = +exp.slice(2, 4), d = +exp.slice(4, 6);
       if (!realDate(2000 + by, +birth.slice(2, 4), +birth.slice(4, 6)) && !realDate(1900 + by, +birth.slice(2, 4), +birth.slice(4, 6))) continue;
       if (!realDate(y, m, d)) continue;
-      return { at: i, expiry: iso(y, m, d) };
+      return { at: i, expiry: iso(y, m, d), partial: checkDigit(birth) !== +bc };
     }
     return null;
   }
   const KINDS = { P: 'passport', V: 'visa', I: 'id', A: 'id', C: 'id' };
   function findMrz(lines, today) {
     const clean = lines.map(l => mrzClean(l.text));
-    for (let i = 0; i < lines.length; i++) {
+    for (const loose of [false, true]) for (let i = 0; i < lines.length; i++) {
       if (!clean[i]) continue;
-      const core = mrzCore(clean[i], today);
+      const core = mrzCore(clean[i], today, loose);
       if (!core) continue;
       // the document's kind from the first machine-readable line of the block (the line above, or two above for TD1)
       let first = clean[i];
       for (let j = i - 1; j >= Math.max(0, i - 2) && clean[j]; j--) first = clean[j];
       const kind = KINDS[first[0]] || 'document';
-      return { date: iso.apply(null, core.expiry.split('-').map(Number)), source: 'mrz', kind, line: i, start: 0, end: lines[i].text.length };
+      const r = { date: iso.apply(null, core.expiry.split('-').map(Number)), source: 'mrz', kind, line: i, start: 0, end: lines[i].text.length };
+      if (core.partial) r.doubts = ['mrz-check'];
+      return r;
     }
     return null;
   }
@@ -228,8 +237,10 @@ const RenewDates = (() => {
     const result = { expiry: null, lifelong: false, candidates: [] };
 
     const mrz = findMrz(lines, today);
+    const todayIso = today.toISOString().slice(0, 10), longAgo = `${today.getUTCFullYear() - 15}${todayIso.slice(4)}`;
     if (mrz) {
       result.expiry = Object.assign(mrz, { options: [mrz.date], ambiguous: false, box: boxOf(lines[mrz.line], mrz.start, mrz.end) });
+      if (mrz.date < todayIso) result.expiry.doubts = (mrz.doubts || []).concat(['past']);
       return result;
     }
 
@@ -267,12 +278,16 @@ const RenewDates = (() => {
     // other dates the page shows, for the person to pick from; dates labelled as a birth date are left out entirely
     result.candidates = found.filter(f => f.label !== 'birth').map(f => ({ date: f.options[0], options: f.options, label: f.label, line: f.line }));
 
+    // the best-labelled date is suggested; when it can't be (see suggest), the next one is tried
     const score = f => f.label === 'expiry' ? (f.how === 'same-line' ? 4 : 3) : f.label === 'range-end' ? 2 : 0;
-    const best = found.filter(f => score(f) > 0)
-      .sort((a, b) => score(b) - score(a) || (b.worded - a.worded) || (b.options[0] > a.options[0] ? 1 : -1))[0];
-    // the other expiry dates on the same line (Thai and English twins): they should say the same
-    const twins = best ? found.filter(f => f !== best && f.line === best.line && f.label === best.label) : [];
-    if (best) {
+    const ranked = found.filter(f => score(f) > 0)
+      .sort((a, b) => score(b) - score(a) || (b.worded - a.worded) || (b.options[0] > a.options[0] ? 1 : -1));
+    for (const best of ranked) if (suggest(best)) break;
+    return result;
+
+    function suggest(best) {
+      // the other expiry dates on the same line (Thai and English twins): they should say the same
+      const twins = found.filter(f => f !== best && f.line === best.line && f.label === best.label);
       // cross-checks, because a misread digit is worse than nothing (a photo of a specimen card gave "2009" for 2029):
       // (1) a Buddhist-era year printed beside the date (the Thai twin of an English date) must agree with it;
       // (2) an expiry can't come before the document's issue date. When either fails, the date is marked uncertain,
@@ -291,9 +306,14 @@ const RenewDates = (() => {
       for (const t of twins) if (!t.options.some(o => options.includes(o))) { options.push(...t.options); doubts.push('twins-differ'); }
       if (issued && options[0] <= issued) doubts.push('before-issue');
       if (doubts.length) {
-        const passes = o => !issued || o > issued;
+        const passes = o => (!issued || o > issued) && o >= longAgo;
         options = [...new Set(options)].sort((a, b) => passes(b) - passes(a));
       }
+      // (0.1.1) a date more than 15 years ago is never suggested as the expiry: a birth date whose label was misread
+      // was (owner's Thai driving licence, 21 Dec 2026); it is still listed among the page's dates
+      if (options.every(o => o < longAgo)) return false;
+      // a date already passed is never a confident answer: a misread birth date always is one (the app asks)
+      if (options[0] < todayIso) doubts.push('past');
       result.expiry = {
         date: options[0], options, ambiguous: options.length > 1, monthOnly: best.monthOnly,
         source: best.label === 'range-end' ? 'range' : 'label', line: best.line, start: best.start, end: best.end,
@@ -301,8 +321,8 @@ const RenewDates = (() => {
       };
       if (doubts.length) result.expiry.doubts = [...new Set(doubts)];
       result.lifelong = false;   // a date was found, so "lifelong" was only part of other text
+      return true;
     }
-    return result;
   }
 
   // Reading a photo: English only first, because the Thai model can turn letters of the machine-readable lines into
@@ -316,6 +336,14 @@ const RenewDates = (() => {
     return both.expiry || both.lifelong || !first.expiry ? both : first;
   }
 
-  return { find, fromPhoto, checkDigit, datesIn, labelsIn };
+  // for the app's "Reading details" (0.1.1): whether a line looks machine-readable and which checks pass; no values
+  function mrzCheck(text, today) {
+    const c = mrzClean(thaiToAscii(String(text || '')));
+    if (!c) return null;
+    const t = today ? new Date(today + 'T00:00:00Z') : new Date(), strict = mrzCore(c, t, false), loose = strict ? null : mrzCore(c, t, true);
+    return { chars: c.length, fillers: (c.match(/</g) || []).length, both: !!strict, expiryOnly: !!loose };
+  }
+
+  return { find, fromPhoto, checkDigit, datesIn, labelsIn, mrzCheck };
 })();
 if (typeof globalThis !== 'undefined') globalThis.RenewDates = RenewDates;

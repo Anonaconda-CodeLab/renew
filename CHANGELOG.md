@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.1
+After the owner's first tries with his own papers (a passport, a Thai driving licence, a Thai ID card):
+- Renew no longer offers a date that has already passed as "Expiry date found": it asks you to confirm it. A date more
+  than 15 years in the past is never offered as the expiry at all (a birth date under a misread label was), only
+  listed among the dates on the page.
+- Passports: stray marks from the patterned background at either end of the machine-readable lines no longer hide
+  them; and when only the expiry part passes its check digit, Renew asks you instead of giving up.
+- "Reading details (for testing)" on the reading screen, with a Copy button: what the text recognition read, with
+  every letter shown as A, a or ก and every digit as 9 (only labels such as "Date of Expiry" and month names kept),
+  so a failed reading can be looked into without anyone seeing the document.
+
 ## 0.1.0
 - The first usable test build: the screens. Home shows every card on a timeline (Expired, Due soon, Later, No date
   yet, Never expires) with how long is left; search once there are more than a few cards. Adding a card: choose what

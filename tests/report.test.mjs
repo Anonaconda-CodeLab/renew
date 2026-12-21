@@ -1,0 +1,33 @@
+// Copyright (C) 2026 Anonaconda Code Lab · SPDX-License-Identifier: GPL-3.0-or-later
+// "Reading details" (src/report.js): what the recognition read, with no names, numbers or dates left in it.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+for (const f of ['dates.js', 'report.js']) vm.runInThisContext(readFileSync(new URL('../src/' + f, import.meta.url), 'utf8'));
+const R = globalThis.RenewReport;
+const words = lines => ({ words: lines.flatMap((t, li) => t.split(' ').map((w, k) => ({ text: w, x: k * 100, y: li * 50, w: 90, h: 30, conf: 80, line: li }))) });
+
+test('labels and month names stay; letters, Thai letters and digits are masked', () => {
+  assert.equal(R.mask('Date of Expiry 15 APR 2031'), 'Date of Expiry 99 APR 9999');
+  assert.equal(R.mask('Name Somchai Jaidee 1234567890123'), 'Aaaa Aaaaaaa Aaaaaa 9999999999999');
+  assert.equal(R.mask('วันสิ้นอายุ ๑๒ มีนาคม ๒๕๗๐'), 'กกสิ้นอายุ 99 มีนาคม 9999', 'the label as Renew matches it');
+  assert.equal(R.mask('ชื่อ สมชาย'), 'กก กกกก', 'Thai vowels and tone marks dropped, letters masked');
+  assert.equal(R.mask('P<THAJAIDEE<<SOMCHAI<<<<<'), 'A<AAAAAAAAA<<AAAAAAA<<<<<');
+});
+
+test('the summary holds nothing personal and says what was read', () => {
+  const secrets = ['Somchai', 'JAIDEE', 'AA1234567', '120380', '1980', '2570', '2027', '12 March'];
+  const out = { words: words(['Name Somchai JAIDEE', 'Date of Birth 12 March 1980', 'Date of Expiry 12 March 2027',
+    'P<THAJAIDEE<<SOMCHAI<<<<<<<<<<<<<<<<<<<<<<<', 'AA12345670THA8003128M2703121<<<<<<<<<<<<<<00']).words };
+  const vm2 = globalThis.RenewDates;
+  const result = vm2.find(out, { today: '2026-12-21' });
+  const s = R.make({ version: '0.1.1', photo: { w: 4000, h: 3000 }, found: true, page: { w: 3000, h: 2100 }, skew: 0.4,
+    passes: [{ langs: ['eng'], out }], result, today: '2026-12-21' });
+  for (const x of secrets) assert.ok(!s.includes(x), `"${x}" is not in the summary`);
+  assert.match(s, /Photo 4000×3000; page edge found; page read at 3000×2100, turned 0\.4°/);
+  assert.match(s, /Date of Expiry 99 March 9999 {2}\[dates: future\]/);
+  assert.match(s, /Date of Birth 99 March 9999 {2}\[dates: over 15 years ago\]/);
+  assert.match(s, /\[machine-readable\? 44 chars, \d+ <; checks: (both pass|expiry only|none pass)\]/);
+  assert.match(s, /Result: expiry from (mrz|label), future/);
+});

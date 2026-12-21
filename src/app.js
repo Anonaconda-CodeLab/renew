@@ -304,8 +304,11 @@
       const g = await FlatbedWork.render(p.key, p.blob, Object.assign({}, look, { skew, maxSide: READ_SIDE, out: 'pgm' }));
       skew = g.skew;
       if (rd && rd.p === p) $('readMsg').textContent = 'Reading the text on this device. The first time takes longest.';
-      p.read = await D.fromPhoto(FlatbedOcr.recognize, g.pgm, { order, today: today() });
+      // each pass's output is kept for "Reading details" (src/report.js) while the form is open
+      const passes = [];
+      p.read = await D.fromPhoto(async (img, langs) => { const o = await FlatbedOcr.recognize(img, langs); passes.push({ langs, out: o }); return o; }, g.pgm, { order, today: today() });
       p.readW = g.w; p.readH = g.h;
+      p.report = RenewReport.make({ version: '{{VERSION}}', photo: { w: p.w, h: p.h }, found: p.found, page: { w: g.w, h: g.h }, skew: g.skew, passes, result: p.read, today: today() });
       ocrIdle();
     }
     const j = await FlatbedWork.render(p.key, p.blob, Object.assign({}, look, { skew, maxSide: KEEP_SIDE, out: 'jpeg', quality: 0.85 }));
@@ -380,7 +383,7 @@
     $('readMsg').textContent = ocrOk ? 'Finding the page in the photo.' : '';
     $('readImg').removeAttribute('src');
     for (const b of ['btnReadUse', 'btnReadLifelong', 'btnReadCorners']) $(b).hidden = true;
-    $('readChoices').hidden = true; $('readBox').hidden = true;
+    $('readChoices').hidden = true; $('readBox').hidden = true; $('readDetails').hidden = true;
     readBusy(!!busy);
     if (!busy) showRead(p);
   }
@@ -409,7 +412,13 @@
         box.hidden = false;
       }
       const where = x.source === 'mrz' ? 'in the machine-readable lines at the bottom' : 'next to its label';
-      if (choices.length === 1) {
+      if (choices.length === 1 && doubts.length) {
+        // one reading, but not a certain one (0.1.1): the person confirms it with a tap
+        title = 'Is this the expiry date?';
+        msg = (doubts.includes('mrz-check') ? 'Part of the machine-readable lines was misread, so check this date against the paper. ' : '') +
+          (doubts.includes('past') ? `${fmt(x.date)} has already passed. If the document has expired, choose it; if not, it was probably misread (a birth or issue date), so type the date yourself.` : '');
+        legend = 'The expiry date is';
+      } else if (choices.length === 1) {
         title = 'Expiry date found';
         msg = `${fmt(x.date)}, ${where}.` + (x.monthOnly ? ' Only the month is printed, so the last day of the month is used.' : '') + ' Check it against the paper.';
       } else {
@@ -417,10 +426,11 @@
         msg = doubts.includes('year') || doubts.includes('twins-differ')
           ? 'The dates printed on this card don\'t agree with each other (one of them was probably misread). Pick the one that matches the paper.'
           : doubts.includes('before-issue') ? 'The date read comes before the issue date, so it was probably misread. Pick the one that matches the paper.'
+          : doubts.includes('past') ? 'This date can be read two ways, and it has already passed. Pick the one that matches the paper, or type it yourself.'
           : 'This date can be read with the day first or the month first. Pick the one that matches the paper.';
         legend = 'The expiry date is';
       }
-      if (choices.length === 1) rd.choice = choices[0].date;
+      if (choices.length === 1 && !doubts.length) rd.choice = choices[0].date;
     } else if (r && r.lifelong) {
       title = 'It never expires?'; msg = 'The page seems to say it is valid for life. If so, choose "Never expires".';
       $('btnReadLifelong').hidden = false;
@@ -432,8 +442,9 @@
     }
     $('readTitle').textContent = title;
     $('readMsg').textContent = msg;
+    $('readDetails').hidden = !p.report; $('readReport').textContent = p.report || '';
     $('readLegend').textContent = legend;
-    $('readChoices').hidden = !(choices.length > 1 || (choices.length && !(r && r.expiry)));
+    $('readChoices').hidden = !(choices.length > 1 || (choices.length && !rd.choice));
     for (const c of choices) {
       const l = el('label', 'check'), i = el('input'), s = el('span');
       i.type = 'radio'; i.name = 'readPick'; i.value = c.date;
@@ -459,6 +470,11 @@
   $('btnReadLifelong').onclick = () => { $('fLifelong').checked = true; ed.dirty = true; syncForm(); renderReminders(); rd = null; pop(); };
   $('btnReadSkip').onclick = () => { rd = null; pop(); $('fExpires').focus(); };
   $('btnReadCorners').onclick = () => openCorners(rd.p);
+  $('btnCopyReport').onclick = async () => {
+    const t = $('readReport').textContent;
+    try { await navigator.clipboard.writeText(t); toast('Copied. Paste it into your message.'); }
+    catch (e) { const sel = getSelection(), rg = document.createRange(); rg.selectNodeContents($('readReport')); sel.removeAllRanges(); sel.addRange(rg); toast('Select-all done: copy it with your phone\'s Copy.'); }
+  };
   // "From a photo" beside the date: a photo added in this visit to the form is read (kept photos are only the redrawn
   // copy, so they aren't read again); without one, a photo is taken (Android: the phone's camera app) or chosen (in a
   // browser, phones offer the camera there too), added to the card and read

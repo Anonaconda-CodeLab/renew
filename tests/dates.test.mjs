@@ -140,7 +140,7 @@ test('cross-checks: a misread year beside its Buddhist-era twin, or before the i
   assert.equal(ok.ambiguous, false); assert.equal(ok.doubts, undefined);
   // an expiry before the issue date, with nothing else to offer, is still flagged
   const before = find('Date of issue 01/02/2025\nDate of expiry 01/02/2015').expiry;
-  assert.deepEqual(before.doubts, ['before-issue']);
+  assert.deepEqual(before.doubts, ['before-issue', 'past']);
 });
 
 test('Thai and English twins under one label: a garbled Thai month is not a date; twins that disagree raise a doubt', () => {
@@ -193,4 +193,33 @@ test('hostile input: long or odd text finishes quickly and never throws', () => 
   assert.doesNotThrow(() => find(null));
   assert.doesNotThrow(() => find({ words: 'x' }));
   assert.doesNotThrow(() => find([null, 5, { text: 'Expiry 15/04/2031' }]));
+});
+
+test('0.1.1: a birth date whose label was misread is never suggested; a date already passed is asked about', () => {
+  // as on the owner's Thai driving licence (21 Dec 2026): the expiry line unreadable, the birth date's label garbled,
+  // so the birth date sat under the "Date of Expiry" label. Made-up dates.
+  const lic = 'วันอนุญาต / Date of Issue      วันสิ้นอายุ / Date of Expiry\n%%% ### ~~~\n12 มีนาคม 2523\n12 March 1980';
+  const r = find(lic);
+  assert.equal(r.expiry, null, 'no suggestion');
+  assert.ok(r.candidates.some(c => c.date === '1980-03-12'), 'still listed among the dates on the page');
+  // a recent past date is offered, but as a question
+  const past = find('Date of Expiry 01/11/2026').expiry;
+  assert.equal(past.date, '2026-11-01'); assert.deepEqual(past.doubts, ['past']);
+  // a future date raises no doubt
+  assert.equal(find('Date of Expiry 01/11/2027').expiry.doubts, undefined);
+  // a child's passport: a birth date 4 years ago under a misread label is still asked about, never a confident answer
+  assert.deepEqual(find('Date of Expiry 14 JUN 2022').expiry.doubts, ['past']);
+});
+
+test('0.1.1: machine-readable lines with stray marks, or with only the expiry check passing, are read (and asked about)', () => {
+  // ICAO's specimen line with background marks at both ends, as a patterned passport page gives
+  const line2 = 'L898902C36UTO7408122F1204159ZE184226B<<<<<10';
+  const noisy = find(['P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<', `%~ ${line2} ;'`]).expiry;
+  assert.equal(noisy.date, '2012-04-15'); assert.equal(noisy.source, 'mrz');
+  assert.deepEqual(noisy.doubts, ['past'], 'the specimen expired in 2012: asked, but the reading itself is certain');
+  // the birth date's check digit misread (2 for 2): only the expiry's check passes -> marked, the app asks
+  const bad = find(['P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<', line2.replace('7408122F', '7408125F')]).expiry;
+  assert.equal(bad.date, '2012-04-15'); assert.deepEqual(bad.doubts, ['mrz-check', 'past']);
+  // both checks failing: nothing
+  assert.equal(find(['P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<', line2.replace('7408122F', '7408125F').replace('1204159', '1204158')]).expiry, null);
 });

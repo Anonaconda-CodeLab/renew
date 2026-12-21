@@ -111,6 +111,12 @@
     <div class="intro"><h1 id="readTitle">Reading the date…</h1><p id="readMsg" aria-live="polite"></p></div>
     <div class="stage look read-stage" id="readStage"><div class="img-wrap"><img id="readImg" alt="The photo, flattened"><div class="found-box" id="readBox" hidden></div></div><div class="busy-veil" id="readBusy"><i></i></div></div>
     <fieldset class="card choices" id="readChoices" hidden><legend id="readLegend">Which is the expiry date?</legend><div id="readOptions"></div></fieldset>
+    <details class="card read-details" id="readDetails" hidden>
+      <summary>Reading details (for testing)</summary>
+      <p class="dev-meta">What the text recognition read, with no names, numbers or dates: letters are shown as A, a or ก and digits as 9; only words such as "Date of Expiry" and month names are kept. Copy it and paste it into your message to the studio.</p>
+      <pre id="readReport" translate="no"></pre>
+      <div class="acts-row"><button class="btn small" id="btnCopyReport">Copy</button></div>
+    </details>
     <div class="acts-row" id="readActs">
       <button class="btn primary" id="btnReadUse" hidden>Use this date</button>
       <button class="btn" id="btnReadLifelong" hidden>Never expires</button>
