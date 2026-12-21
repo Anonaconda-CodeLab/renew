@@ -99,6 +99,7 @@
  },
  "adapted": {
   "build.mjs": "Flatbed build.mjs, Flatbed 1.0.4 (commit 1920e0e); the Markdown list fix from the studio site's tools/md.mjs (website fc654b5)",
+  "src/app.js": "Flatbed src/app.js, Flatbed 1.0.4 (commit 1920e0e): parts only (corner dragging, the Licences list, the donation card)",
   "src/native.js": "Flatbed src/native.js, Flatbed 1.0.4 (commit 1920e0e)",
   "src/line.js": "Flatbed src/line.js, Flatbed 1.0.4 (commit 1920e0e)",
   "src/style.css": "Flatbed src/style.css, Flatbed 1.0.4 (commit 1920e0e)",

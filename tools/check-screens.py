@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+# Copyright (C) 2026 Anonaconda Code Lab · SPDX-License-Identifier: GPL-3.0-or-later
+"""Goes through Renew's screens in Chrome at phone size, as a person would: adding cards from the owner's photos of
+the printed specimens (passport, visa, the insurance photo whose page outline is refused, the lifelong card), typing
+cards in, placing the corners by hand, Renewed, deleting, the Back button, reloading the page. Checks that nothing
+tries to reach the network and that the page logs no errors. Saves screenshots in /tmp/renew-screens for looking at.
+Needs Playwright and Chrome; run after `node build.mjs`:   python3 tools/check-screens.py"""
+import http.server, os, socketserver, threading, sys, datetime
+from playwright.sync_api import sync_playwright
+
+R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT, FIX, OUT = os.path.join(R, 'dist'), os.path.join(R, 'tests', 'fixtures'), '/tmp/renew-screens'
+os.makedirs(OUT, exist_ok=True)
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *a, **k): super().__init__(*a, directory=ROOT, **k)
+    def log_message(self, *a): pass
+srv = socketserver.TCPServer(('127.0.0.1', 0), Quiet); port = srv.server_address[1]
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+url = f'http://127.0.0.1:{port}/index.html'
+fails, errors, outside = [], [], []
+def check(ok, what):
+    print(('OK    ' if ok else 'FAIL  ') + what)
+    if not ok: fails.append(what)
+TODAY = datetime.date.today().isoformat()
+
+with sync_playwright() as pw:
+    b = pw.chromium.launch()
+    ctx = b.new_context(viewport={'width': 393, 'height': 851}, device_scale_factor=2, is_mobile=True, has_touch=True, locale='en-GB')
+    page = ctx.new_page()
+    page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.on('request', lambda r: outside.append(r.url) if not r.url.startswith((f'http://127.0.0.1:{port}/', 'blob:', 'data:')) else None)
+    shot = lambda n: page.screenshot(path=f'{OUT}/{n}.png', full_page=True)
+    page.goto(url); page.wait_for_selector('#scrHome:not([hidden])')
+    check(page.is_visible('#intro'), 'first start: the introduction shows')
+    shot('01-home-empty')
+
+    def add(kind_text):
+        page.click('#btnAdd'); page.click(f'.kind-btn:has-text("{kind_text}")'); page.wait_for_selector('#scrEdit:not([hidden])')
+    def read_photo(name, timeout=180000):
+        page.set_input_files('#fileChoose', os.path.join(FIX, f'photo-{name}.jpg'))
+        page.wait_for_selector('#scrRead:not([hidden])')
+        page.wait_for_function("() => document.getElementById('readBusy').hidden && !document.getElementById('readTitle').textContent.startsWith('Reading')", timeout=timeout)
+        return page.text_content('#readTitle')
+
+    # 1. passport from its machine-readable lines
+    add('Passport')
+    check(page.input_value('#fName') == 'Passport', 'the name is filled in from the kind')
+    t = read_photo('passport')
+    shot('02-read-passport')
+    check(t == 'Expiry date found', f'passport: {t}')
+    check(page.is_visible('#readBox'), 'passport: the date is marked on the photo')
+    page.click('#btnReadUse')
+    check(page.input_value('#fExpires') == '2031-04-15', 'passport: 2031-04-15 put in the form')
+    page.fill('#fPerson', 'Me'); shot('03-form-passport')
+    page.click('#btnSave'); page.wait_for_selector('#scrCard:not([hidden])')
+    check('15 Apr 2031' in page.text_content('#dFacts'), 'passport: the card shows 15 Apr 2031')
+    check(page.locator('#dPhotos img').count() == 1, 'passport: the photo was kept')
+    shot('04-card-passport')
+    # the kept photo is a redrawn JPEG with no camera data
+    jpeg = page.evaluate("""async () => { const s = await RenewStore.open(RenewStore.indexedDB('renew')); const c = (await s.cards())[0];
+      const b = await s.photo(c.id, c.photos[0]); return { n: b.length, head: Array.from(b.slice(0, 4)), exif: (await UnmarkedClean.inspect(b)).findings.length }; }""")
+    check(jpeg['head'][:2] == [255, 216] and jpeg['exif'] == 0, f'the kept photo is a clean JPEG ({jpeg})')
+
+    # 2. the insurance photo: the found outline is refused (src/page.js), the whole photo is read
+    page.click('#btnHome'); add('Insurance')
+    t = read_photo('insurance-shadow'); shot('05-read-insurance')
+    opts = page.eval_on_selector_all('#readOptions input', 'xs => xs.map(x => x.value)')
+    check(t == 'Expiry date found' or '2027-03-31' in opts, f'insurance: {t} {opts}')
+    # placing the corners by hand, then the whole photo again
+    page.click('#btnReadCorners'); page.wait_for_selector('#scrCorners:not([hidden])'); page.wait_for_timeout(300)
+    shot('06-corners')
+    box = page.locator('#cornerStage .handle').nth(1).bounding_box()
+    page.mouse.move(box['x'] + 15, box['y'] + 15); page.mouse.down(); page.mouse.move(box['x'] - 60, box['y'] + 40, steps=5); page.mouse.up()
+    moved = page.locator('#cornerStage .handle').nth(1).bounding_box()
+    check(abs(moved['x'] - box['x']) > 30, 'corners: a corner can be dragged')
+    page.click('#btnCornersWhole')
+    page.wait_for_selector('#scrRead:not([hidden])')
+    page.wait_for_function("() => document.getElementById('readBusy').hidden && !document.getElementById('readTitle').textContent.startsWith('Reading')", timeout=180000)
+    t = page.text_content('#readTitle'); opts = page.eval_on_selector_all('#readOptions input', 'xs => xs.map(x => x.value)')
+    check(t == 'Expiry date found' or '2027-03-31' in opts, f'insurance read again from the whole photo: {t}')
+    if not page.is_visible('#btnReadUse'): page.check('#readOptions input[value="2027-03-31"]')
+    page.click('#btnReadUse')
+    check(page.input_value('#fExpires') == '2027-03-31', 'insurance: 2027-03-31')
+    page.fill('#fName', 'Car insurance'); page.click('#btnSave'); page.wait_for_selector('#scrCard:not([hidden])')
+
+    # 3. a visa, and a lifelong card
+    page.click('#btnHome'); add('Visa')
+    t = read_photo('visa'); shot('07-read-visa')
+    check(t == 'Expiry date found' and page.is_visible('#btnReadUse'), f'visa: {t}')
+    page.click('#btnReadUse'); check(page.input_value('#fExpires') == '2027-06-30', 'visa: 2027-06-30')
+    page.click('#btnSave'); page.wait_for_selector('#scrCard:not([hidden])')
+    page.click('#btnHome'); add('Something else')
+    t = read_photo('lifelong-card'); shot('08-read-lifelong')
+    check(page.is_visible('#btnReadLifelong'), f'lifelong card: "Never expires" offered ({t})')
+    page.click('#btnReadLifelong'); check(page.is_checked('#fLifelong'), 'lifelong: ticked')
+    page.click('#btnSave')
+    check(page.text_content('#eName') == 'Give the card a name.', 'a card needs a name')
+    page.fill('#fName', 'Senior card'); page.click('#btnSave'); page.wait_for_selector('#scrCard:not([hidden])')
+
+    # 4. typed in: a yearly renewal due soon, and an expired licence
+    soon = (datetime.date.today() + datetime.timedelta(days=20)).isoformat()
+    page.click('#btnHome'); add('Renewal')
+    page.fill('#fName', 'Gym'); page.fill('#fExpires', soon)
+    page.click('#more summary'); page.select_option('#fRepeat', '1:years'); shot('09-form-renewal')
+    page.click('#btnSave'); page.wait_for_selector('#scrCard:not([hidden])')
+    check(page.text_content('#dCount') == 'Expires in 20 days', 'renewal: "Expires in 20 days"')
+    page.click('#btnRenewed'); page.wait_for_selector('#scrRenew:not([hidden])')
+    nxt = page.input_value('#rExpires')
+    check(nxt == (datetime.date.today() + datetime.timedelta(days=20)).replace(year=datetime.date.today().year + 1).isoformat() or nxt[:4] > soon[:4], f'renewed: the next year suggested ({nxt})')
+    page.click('#btnRenewSave'); page.wait_for_selector('#scrCard:not([hidden])')
+    check('Earlier expiry dates' in page.text_content('#dFacts'), 'renewed: the old date kept')
+    page.click('#btnHome'); add('Driving licence')
+    page.fill('#fExpires', '2026-11-01'); page.click('#btnSave'); page.wait_for_selector('#scrCard:not([hidden])')
+
+    # typed first, then "From a photo" beside the date: the photo is read even though there is a date
+    page.click('#btnHome'); add('Something else')
+    page.fill('#fName', 'Library card'); page.fill('#fExpires', '2030-01-01')
+    check(page.is_visible('#btnFromPhoto'), '"From a photo" beside the date')
+    page.set_input_files('#fileRead', os.path.join(FIX, 'photo-library-card.jpg'))
+    page.wait_for_selector('#scrRead:not([hidden])')
+    page.wait_for_function("() => document.getElementById('readBusy').hidden && !document.getElementById('readTitle').textContent.startsWith('Reading')", timeout=180000)
+    shot('09b-read-library')
+    if page.is_visible('#btnReadUse'): page.click('#btnReadUse')
+    check(page.input_value('#fExpires') == '2029-08-31', f'library card: the date read replaces the typed one ({page.input_value("#fExpires")})')
+    check(page.locator('#editPhotos img').count() == 1, 'library card: the photo is on the card')
+    page.click('#btnSave'); page.wait_for_selector('#scrCard:not([hidden])')
+
+    # 5. the timeline, after reloading (what a closed and reopened app looks like)
+    page.reload(); page.wait_for_selector('#timeline .row-card')
+    groups = page.eval_on_selector_all('#timeline h2', 'xs => xs.map(x => x.textContent)')
+    names = page.eval_on_selector_all('#timeline .rc-main b', 'xs => xs.map(x => x.textContent)')
+    check(groups == ['Expired', 'Later', 'Never expires'] or groups[0] == 'Expired', f'timeline groups {groups}')
+    check(names[0] == 'Driving licence' and len(names) == 7, f'timeline order {names}')
+    check(not page.is_visible('#intro'), 'the introduction is hidden once there are cards')
+    shot('10-home')
+    page.emulate_media(color_scheme='dark'); shot('11-home-dark'); page.emulate_media(color_scheme='light')
+
+    # 6. editing without saving asks first; Back goes back; deleting asks first
+    page.click('.row-card:has-text("Gym")'); page.click('#btnEdit'); page.fill('#fNote', 'locker 12')
+    check(page.evaluate('renewBack()') is True, 'Back inside the app')
+    page.wait_for_selector('#ask:not([hidden])'); shot('12-ask-leave')
+    page.click('#askNo'); check(page.is_visible('#scrEdit'), 'Cancel keeps the form')
+    page.click('#btnSave'); page.wait_for_selector('#scrCard:not([hidden])')
+    check('locker 12' in page.text_content('#dPrivFacts'), 'the note is kept')
+    page.click('#btnDelete'); page.wait_for_selector('#ask:not([hidden])'); page.click('#askYes')
+    page.wait_for_selector('#scrHome:not([hidden])')
+    check(page.locator('#timeline .row-card').count() == 6, 'deleted')
+    check(page.evaluate('renewBack()') is False, 'Back on the home screen is left to Android')
+    page.click('#btnAbout'); page.click('#btnSettings'); page.check('input[value="mdy"]'); page.click('#btnSettingsBack'); page.click('#btnAboutBack')
+    page.wait_for_function("() => document.getElementById('timeline').textContent.includes('Nov 1, 2026')", timeout=5000)
+    check('Nov 1, 2026' in page.text_content('#timeline'), 'month-first dates after the setting')
+    b.close()
+
+check(not errors, 'no errors in the page' + (': ' + '; '.join(errors[:5]) if errors else ''))
+check(not outside, 'nothing tried to reach the network' + (': ' + ', '.join(outside[:5]) if outside else ''))
+print(f'Screenshots in {OUT}')
+sys.exit(1 if fails else 0)

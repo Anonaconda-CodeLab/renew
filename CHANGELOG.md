@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.0
+- The first usable test build: the screens. Home shows every card on a timeline (Expired, Due soon, Later, No date
+  yet, Never expires) with how long is left; search once there are more than a few cards. Adding a card: choose what
+  it is, then type the date, or tap "From a photo" beside it; Renew finds the page, flattens it, reads the expiry date on the device and shows
+  where on the page it found it. When the reading isn't certain (a date that can be read day-first or month-first,
+  printed years that disagree, a date before the issue date) it asks; when it finds nothing it offers the other dates
+  on the page or lets you type it. The page's corners can be placed by hand. A card's form: name, whose it is, expiry
+  or "Never expires", and under "More" the issue date, repeats, reminder days, number and note. A card's page: the
+  countdown, dates, reminder days and the next one, earlier expiry dates, photos; "Renewed…" (suggests the next date
+  for repeating cards and keeps the old one), Edit, Delete. Settings: day-first or month-first dates.
+- Photos are redrawn by the page worker and passed through Unmarked's cleaner before they are kept, so they carry
+  none of the camera's hidden data.
+- A page outline that makes no sense (two corners at nearly the same point, crossed sides, tiny) is no longer used:
+  the whole photo is read instead (`src/page.js`). Found with the owner's insurance photo.
+- `tools/check-screens.py`: goes through the screens in Chrome at phone size with the owner's specimen photos.
+
 ## 0.0.4
 - Storage and encryption (not yet on a screen): cards kept in the device's own database; an optional passphrase that
   encrypts document numbers, notes and photos (AES-256-GCM, the key locked by the passphrase with PBKDF2-SHA256 at

@@ -9,30 +9,169 @@
       <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="8" fill="var(--accent)"/><rect x="5" y="5.5" width="14.5" height="19" rx="2.2" fill="none" stroke="var(--accent-fg)" stroke-width="2"/><path d="M8.6 10.5h7.3M8.6 14h4.8" stroke="var(--accent-fg)" stroke-width="1.8" stroke-linecap="round"/><circle cx="21.3" cy="20.8" r="6.9" fill="#f2b233" stroke="var(--accent-fg)" stroke-width="1.4"/><path d="M24.4 21.9A3.3 3.3 0 1 1 23.4 18.3" fill="none" stroke="#2e1f52" stroke-width="1.5" stroke-linecap="round"/><path d="M25 16.4l-.3 3.1-3-.7z" fill="#2e1f52" stroke="#2e1f52" stroke-width=".7" stroke-linejoin="round"/></svg>
       <span>{{APP_NAME}}</span>
     </button>
-    <button id="btnAbout" class="icon-btn" aria-label="About and help" title="About and help">
+    <button id="btnAbout" class="icon-btn" aria-label="About, help and settings" title="About, help and settings">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.6v.2"/></svg>
     </button>
   </header>
 
-  <!-- HOME (scaffold: the cards, the timeline and adding a card come in the next steps) -->
+  <!-- HOME: the timeline -->
   <section id="scrHome" class="screen">
-    <div class="intro" id="intro">
+    <div class="intro" id="intro" hidden>
       <h1>Never miss a renewal again</h1>
       <p>Keep your passport, visa, licence and insurance in one private place, with their dates and photos. {{APP_NAME}} reminds you well before anything runs out.</p>
       <p class="trust"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>Nothing leaves this device. Nothing is uploaded, ever.</p>
       {{ANDROID_LINK}}
     </div>
-    <div class="card" id="scaffoldNote">
+    <div class="card test-note" id="testNote">
       <div class="dev-name">Test build {{VERSION}}</div>
-      <p class="dev-meta" style="margin:0">This is the first frame of {{APP_NAME}}: About, the manual and Licences work; cards, reminders and reading dates from photos come next. Please don't add real documents to a test build.</p>
+      <p class="dev-meta" style="margin:0">For trying {{APP_NAME}} out. Reminders, the passphrase and backups come in the next test builds, and a test build's cards may have to be cleared before the release.</p>
     </div>
+    <button class="btn-start" id="btnAdd"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Add a document</button>
+    <label class="search" id="searchRow" hidden><span class="visually-hidden">Search your cards</span>
+      <input id="q" type="search" class="text-in" placeholder="Search names and people" autocomplete="off" spellcheck="false">
+    </label>
+    <div id="timeline" class="timeline" aria-live="polite"></div>
+    <p class="hint" id="noMatch" hidden>Nothing matches that search.</p>
+    {{DONATE}}
     {{THANKS}}
+  </section>
+
+  <!-- ADD: what kind of paper -->
+  <section id="scrAdd" class="screen" hidden>
+    <div class="intro"><h1>What are you adding?</h1><p id="addPhotosNote" hidden></p></div>
+    <div class="kinds" id="kinds">
+      <button class="kind-btn" data-kind="document" data-type="passport"><b>Passport</b></button>
+      <button class="kind-btn" data-kind="document" data-type="visa"><b>Visa</b><small>or extension of stay</small></button>
+      <button class="kind-btn" data-kind="document" data-type="id"><b>ID card</b><small>or residence card</small></button>
+      <button class="kind-btn" data-kind="document" data-type="licence"><b>Driving licence</b></button>
+      <button class="kind-btn" data-kind="document" data-type="permit"><b>Work permit</b></button>
+      <button class="kind-btn" data-kind="insurance"><b>Insurance</b><small>health, car, home, travel</small></button>
+      <button class="kind-btn" data-kind="vehicle"><b>Vehicle</b><small>road tax, inspection</small></button>
+      <button class="kind-btn" data-kind="renewal"><b>Renewal</b><small>membership, subscription</small></button>
+      <button class="kind-btn wide" data-kind="other"><b>Something else</b></button>
+    </div>
+    <div class="acts-row"><button class="btn" id="btnAddBack">Cancel</button></div>
+  </section>
+
+  <!-- EDIT a card -->
+  <section id="scrEdit" class="screen" hidden>
+    <div class="intro"><h1 id="editTitle">New card</h1></div>
+    <form class="card form" id="editForm" novalidate>
+      <div class="field two">
+        <label>Kind<select id="fKind">
+          <option value="document">Document</option><option value="insurance">Insurance</option><option value="vehicle">Vehicle</option>
+          <option value="renewal">Renewal</option><option value="other">Something else</option></select></label>
+        <label id="fTypeRow">Document<select id="fType">
+          <option value="passport">Passport</option><option value="visa">Visa</option><option value="id">ID card</option>
+          <option value="licence">Driving licence</option><option value="permit">Work permit</option><option value="">Other</option></select></label>
+      </div>
+      <label class="field">Name<input id="fName" class="text-in" maxlength="80" autocomplete="off" required>
+        <small>A short name such as "Passport" or "Car insurance". Names can always be read on this device, so don't put numbers in them.</small><span class="err" id="eName"></span></label>
+      <label class="field"><span>Whose is it? <i>optional</i></span><input id="fPerson" class="text-in" maxlength="60" autocomplete="off" placeholder="Me"></label>
+      <div class="field">
+        <label for="fExpires">Expires</label>
+        <div class="date-row"><input id="fExpires" type="date" class="text-in" min="1900-01-01" max="2200-12-31"><button type="button" class="btn small" id="btnFromPhoto">From a photo</button><input type="file" accept="image/*" id="fileRead" hidden></div>
+        <label class="check"><input type="checkbox" id="fLifelong"><span>Never expires</span></label>
+        <span class="err" id="eExpires"></span>
+      </div>
+      <div class="form-photos">
+        <div class="sec-head"><h2>Photos</h2><span class="dev-meta" id="photoCount"></span></div>
+        <ul class="photos" id="editPhotos"></ul>
+        <div class="add-row compact">
+          <label class="add-btn native-off" id="addTake"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg>Take a photo<input type="file" accept="image/*" capture="environment" id="fileTake" aria-label="Take a photo"></label>
+          <label class="add-btn native-off" id="addChoose"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 16l5-5 4 4 3-3 5 5"/></svg>Choose a photo<input type="file" accept="image/*" multiple id="fileChoose" aria-label="Choose photos"></label>
+          <button class="add-btn native-on" id="btnTake" type="button"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg>Take a photo</button>
+          <button class="add-btn native-on" id="btnChoose" type="button"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 16l5-5 4 4 3-3 5 5"/></svg>Choose a photo</button>
+        </div>
+        <p class="dev-meta" style="margin:0">{{APP_NAME}} keeps photos on this device only. Each photo is redrawn, so it keeps none of the camera's hidden data (place, time, phone).</p>
+      </div>
+      <details class="more" id="more">
+        <summary>More: issue date, repeats, reminders, number, note</summary>
+        <label class="field"><span>Issued <i>optional</i></span><input id="fIssued" type="date" class="text-in" min="1900-01-01" max="2200-12-31"><span class="err" id="eIssued"></span></label>
+        <label class="field" id="fRepeatRow">Repeats<select id="fRepeat">
+          <option value="">Doesn't repeat</option><option value="1:months">Every month</option><option value="3:months">Every 3 months</option>
+          <option value="6:months">Every 6 months</option><option value="1:years">Every year</option><option value="2:years">Every 2 years</option>
+          <option value="3:years">Every 3 years</option><option value="5:years">Every 5 years</option><option value="10:years">Every 10 years</option></select>
+          <small>For things renewed on a schedule: "Renewed" then suggests the next date.</small></label>
+        <div class="field" id="fRemRow">
+          <span class="lbl">Reminders before it expires</span>
+          <ul class="chips" id="fReminders"></ul>
+          <div class="date-row"><input id="fRemN" type="number" class="text-in num" min="1" max="730" value="3" aria-label="How many"><select id="fRemUnit" aria-label="Days or months"><option value="days">days</option><option value="months">months</option></select><button type="button" class="btn small" id="btnRemAdd">Add</button><button type="button" class="btn small" id="btnRemReset">Default</button></div>
+          <small>The reminders themselves come in a later test build.</small>
+        </div>
+        <label class="field"><span>Number <i>optional</i></span><input id="fNumber" class="text-in mono" maxlength="60" autocomplete="off" spellcheck="false" translate="no"></label>
+        <label class="field"><span>Note <i>optional</i></span><textarea id="fNote" class="text-in" maxlength="2000" rows="3" translate="no" placeholder="Where it's kept, what the renewal needs…"></textarea></label>
+      </details>
+      <div class="acts-row edit-acts"><button type="button" class="btn" id="btnEditCancel">Cancel</button><button type="submit" class="btn primary" id="btnSave">Save</button></div>
+    </form>
+  </section>
+
+  <!-- READ the date from a photo -->
+  <section id="scrRead" class="screen" hidden>
+    <div class="intro"><h1 id="readTitle">Reading the date…</h1><p id="readMsg" aria-live="polite"></p></div>
+    <div class="stage look read-stage" id="readStage"><div class="img-wrap"><img id="readImg" alt="The photo, flattened"><div class="found-box" id="readBox" hidden></div></div><div class="busy-veil" id="readBusy"><i></i></div></div>
+    <fieldset class="card choices" id="readChoices" hidden><legend id="readLegend">Which is the expiry date?</legend><div id="readOptions"></div></fieldset>
+    <div class="acts-row" id="readActs">
+      <button class="btn primary" id="btnReadUse" hidden>Use this date</button>
+      <button class="btn" id="btnReadLifelong" hidden>Never expires</button>
+      <button class="btn" id="btnReadCorners" hidden>Adjust the page</button>
+      <button class="btn" id="btnReadSkip">Type it myself</button>
+    </div>
+  </section>
+
+  <!-- CORNERS: place the page's corners by hand -->
+  <section id="scrCorners" class="screen" hidden>
+    <div class="intro"><h1>Adjust the page</h1><p>Drag the four corners onto the corners of the paper. {{APP_NAME}} then flattens the page and reads it again.</p></div>
+    <div class="stage" id="cornerStage"><img id="cornerImg" alt="The photo as taken"><svg id="cropSvg" aria-hidden="true"><polygon id="cropPoly"/></svg>
+      <button class="handle" aria-label="Top left corner"></button><button class="handle" aria-label="Top right corner"></button><button class="handle" aria-label="Bottom right corner"></button><button class="handle" aria-label="Bottom left corner"></button></div>
+    <div class="acts-row edit-acts"><button class="btn" id="btnCornersWhole">Use the whole photo</button><button class="btn primary" id="btnCornersDone">Done</button></div>
+  </section>
+
+  <!-- CARD detail -->
+  <section id="scrCard" class="screen" hidden>
+    <div class="card detail" id="detail">
+      <div class="detail-head"><div><h1 id="dName" translate="no"></h1><p class="dev-meta" id="dKind"></p></div><span class="chip" id="dChip"><i></i><span></span></span></div>
+      <div class="countdown" id="dCount"></div>
+      <dl class="facts" id="dFacts"></dl>
+    </div>
+    <ul class="photos" id="dPhotos"></ul>
+    <div class="card" id="dPrivate" hidden><dl class="facts" id="dPrivFacts"></dl></div>
+    <div class="acts-row"><button class="btn primary" id="btnRenewed">Renewed…</button><button class="btn" id="btnEdit">Edit</button><button class="btn" id="btnCardBack">Back</button></div>
+    <div class="acts-row"><button class="btn danger small" id="btnDelete">Delete card</button></div>
+  </section>
+
+  <!-- RENEWED: the new expiry date -->
+  <section id="scrRenew" class="screen" hidden>
+    <div class="intro"><h1>Renewed</h1><p id="renewMsg"></p></div>
+    <div class="card form">
+      <label class="field">New expiry date<input id="rExpires" type="date" class="text-in" min="1900-01-01" max="2200-12-31"><span class="err" id="eRenew"></span></label>
+      <p class="dev-meta" style="margin:0">The old date is kept in the card's history. To add a photo of the new one, use Edit afterwards.</p>
+      <div class="acts-row edit-acts"><button class="btn" id="btnRenewCancel">Cancel</button><button class="btn primary" id="btnRenewSave">Save</button></div>
+    </div>
+  </section>
+
+  <!-- PHOTO viewer -->
+  <section id="scrPhoto" class="screen" hidden>
+    <div class="stage look"><img id="photoImg" alt="Photo of the card"></div>
+    <div class="acts-row"><button class="btn" id="btnPhotoBack">‹ Back</button><button class="btn danger" id="btnPhotoDelete" hidden>Remove this photo</button></div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="scrSettings" class="screen" hidden>
+    <div class="intro"><h1>Settings</h1></div>
+    <fieldset class="card choices"><legend>How your papers write dates like 03/04/2027</legend>
+      <label class="check"><input type="radio" name="order" value="dmy"><span><b>Day first</b><small>3 April 2027: most of the world, Thailand, the UK</small></span></label>
+      <label class="check"><input type="radio" name="order" value="mdy"><span><b>Month first</b><small>March 4, 2027: the United States</small></span></label>
+      <p class="dev-meta" style="margin:0">{{APP_NAME}} uses this when it reads dates from photos, and to show dates. When a date could be read either way, it asks.</p>
+    </fieldset>
+    <div class="acts-row"><button class="btn" id="btnSettingsBack">Back</button></div>
   </section>
 
   <!-- ABOUT -->
   <section id="scrAbout" class="screen" hidden>
     <div class="intro"><h1>About and help</h1></div>
     <div class="links">
+      <button class="row-btn" id="btnSettings"><span>Settings<small>How dates are written</small></span><span class="chev">›</span></button>
       <button class="row-btn" id="btnHelp"><span>User manual<small>Adding papers, reminders, privacy and backups</small></span><span class="chev">›</span></button>
       <button class="row-btn" id="btnLicences"><span>Licences<small>The components built into {{APP_NAME}} and their licences</small></span><span class="chev">›</span></button>
     </div>
@@ -51,4 +190,8 @@
     <div class="acts-row"><button class="btn" id="btnLicencesBack">‹ Back</button></div>
     {{LICENCES}}
   </section>
+
+  <!-- a question that needs an answer (delete, discard) -->
+  <div class="sheet-veil" id="ask" hidden><div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="askText"><p id="askText"></p><div class="acts-row"><button class="btn" id="askNo">Cancel</button><button class="btn primary" id="askYes">OK</button></div></div></div>
+  <div class="toast" id="toast" role="status" hidden></div>
 </main>

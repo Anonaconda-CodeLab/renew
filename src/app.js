@@ -1,26 +1,102 @@
 /* Copyright (C) 2026 Anonaconda Code Lab · SPDX-License-Identifier: GPL-3.0-or-later
-   ---------- Renew app ----------
-   Scaffold (0.0.x): the screens of the studio's other apps (About, the manual, Licences) and the Android Back button.
-   The cards, the timeline, reading dates from photos and the reminders are added step by step.
-   Nothing leaves the device. */
+   ---------- Renew app: the screens ----------
+   Home (the timeline), adding a card (what kind, then the card's form with its photos), reading the expiry date from
+   a photo (with the found date marked, and a question whenever the reading isn't certain), placing a page's corners
+   by hand, a card's details, "Renewed", a photo viewer, Settings, About, the manual and Licences.
+   The cards are kept by src/store.js in this device's own database. Photos are flattened and redrawn by Flatbed's
+   page worker (so they keep none of the camera's hidden data), then passed through Unmarked's cleaner as well; the
+   date is read on the device by Flatbed's text recognition and src/dates.js. Nothing leaves the device.
+   Everything the person typed is put on the page as text (textContent), never as HTML.
+   Parts adapted from Flatbed's app.js (1.0.4): dragging a page's corners, the Licences list, the donation card. */
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
+  const K = RenewCards, D = RenewDates;
+  const MAX_BYTES = 60 * 1024 * 1024;   // same limit as native.js
+  const READ_SIDE = 3000, KEEP_SIDE = 2000;   // longest side in pixels: for reading the text, and the photo kept
+  const ocrOk = FlatbedOcr.supported();
+  let store = null, order = 'dmy', seq = 0;
 
-  // ---------- screens ----------
-  function show(id) {
+  // ---------- small helpers ----------
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const today = () => K.today();
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function fmt(iso) {   // "3 Apr 2027", or "Apr 3, 2027" with month-first dates
+    if (!K.isDay(iso)) return '';
+    const [y, m, d] = iso.split('-').map(Number);
+    return order === 'mdy' ? `${MONTHS[m - 1]} ${d}, ${y}` : `${d} ${MONTHS[m - 1]} ${y}`;
+  }
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  // "in 45 days", "in 4 months", "in 2 years and 3 months", "expired 12 days ago"
+  function until(days, expires) {
+    if (days == null) return '';
+    if (days === 0) return 'Expires today';
+    if (days === 1) return 'Expires tomorrow';
+    if (days < 0) return `Expired ${-days === 1 ? 'yesterday' : plural(-days, 'day') + ' ago'}`;
+    if (days <= 60) return `Expires in ${plural(days, 'day')}`;
+    let months = 0;
+    while (K.addMonths(today(), months + 1) <= expires) months++;
+    const y = Math.floor(months / 12), m = months % 12;
+    return 'Expires in ' + (y ? plural(y, 'year') + (m ? ` and ${plural(m, 'month')}` : '') : plural(m, 'month'));
+  }
+  const KIND_NAMES = { document: 'Document', insurance: 'Insurance', vehicle: 'Vehicle', renewal: 'Renewal', other: 'Other' };
+  const TYPE_NAMES = { passport: 'Passport', visa: 'Visa', id: 'ID card', licence: 'Driving licence', permit: 'Work permit' };
+  const kindName = c => c.kind === 'document' && TYPE_NAMES[c.type] ? TYPE_NAMES[c.type] : KIND_NAMES[c.kind] || 'Other';
+  const remText = r => r.unit === 'months' ? plural(r.n, 'month') : plural(r.n, 'day');
+  const remDays = r => r.unit === 'months' ? r.n * 30.5 : r.n;
+  let toastTimer = 0;
+  function toast(msg, ms) {
+    const t = $('toast'); t.textContent = msg; t.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, ms || 4500);
+  }
+  // a question that needs an answer; resolves true or false
+  let askDone = null;
+  function ask(text, yes) {
+    $('askText').textContent = text; $('askYes').textContent = yes || 'OK'; $('ask').hidden = false; $('askYes').focus();
+    return new Promise(ok => { askDone = v => { $('ask').hidden = true; askDone = null; ok(v); }; });
+  }
+  $('askYes').onclick = () => askDone && askDone(true);
+  $('askNo').onclick = () => askDone && askDone(false);
+  const failed = (what, e) => { console.error(e); toast(`${what}: ${e && e.message || e}`, 7000); };
+
+  // ---------- screens and the Back button ----------
+  // a small stack: Back goes to the screen this one was opened from
+  const nav = [];
+  const leave = { scrEdit: () => closeEdit(), scrRead: () => readBack(), scrCorners: () => true };   // false: stay
+  function paint(id) {
     for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== id;
     document.body.dataset.screen = id;
     window.scrollTo(0, 0);
   }
-  $('btnAbout').onclick = () => show('scrAbout');
-  $('btnHome').onclick = () => show('scrHome');
-  $('btnAboutBack').onclick = () => show('scrHome');
-  $('btnHelp').onclick = () => show('scrHelp');
-  $('btnHelp2').onclick = () => show('scrHelp');
-  $('btnHelpBack').onclick = () => show('scrAbout');
-  $('btnLicences').onclick = () => show('scrLicences');
-  $('btnLicencesBack').onclick = () => show('scrAbout');
+  function go(id) { nav.push(id); paint(id); }
+  function swap(id) { nav.pop(); go(id); }
+  function home() { nav.length = 0; go('scrHome'); renderHome(); }
+  async function back() {
+    const cur = nav[nav.length - 1];
+    if (leave[cur] && !(await leave[cur]())) return;
+    pop();
+  }
+  function pop() {
+    nav.pop();
+    const to = nav[nav.length - 1] || 'scrHome';
+    if (!nav.length) nav.push(to);
+    paint(to);
+    if (to === 'scrHome') renderHome();
+    if (to === 'scrCard' && shown) openCard(shown, true);
+  }
+  window.renewBack = () => {   // Android Back button: back inside the app; on the home screen, let Android handle it
+    if (askDone) { askDone(false); return true; }
+    if ((nav[nav.length - 1] || 'scrHome') === 'scrHome') return false;
+    back();
+    return true;
+  };
+  $('btnHome').onclick = async () => {
+    if (ed && !(await closeEdit())) return;
+    home();
+  };
+  $('btnAbout').onclick = () => { if (nav[nav.length - 1] !== 'scrAbout') go('scrAbout'); };
+  for (const [b, s] of [['btnHelp', 'scrHelp'], ['btnLicences', 'scrLicences'], ['btnSettings', 'scrSettings']]) $(b).onclick = () => go(s);
+  for (const b of ['btnAboutBack', 'btnHelpBack', 'btnLicencesBack', 'btnSettingsBack', 'btnCardBack', 'btnAddBack', 'btnPhotoBack', 'btnRenewCancel']) $(b).onclick = back;
   // the list at the top jumps to a licence's text, and each text back to the list (no change to the address); as Flatbed
   $('scrLicences').addEventListener('click', e => {
     const a = e.target.closest('a[data-lic]');
@@ -31,11 +107,600 @@
     t.scrollIntoView({ block: 'start' });   // straight there: the texts are long, so a smooth scroll takes seconds
     t.focus({ preventScroll: true });       // keyboard and screen-reader users go on from the text (tabindex="-1")
   });
-  window.renewBack = () => {   // Android Back button: go back inside the app; on the home screen, let Android handle it
-    const scr = document.body.dataset.screen || 'scrHome';
-    if (scr === 'scrHome') return false;
-    show(scr === 'scrHelp' || scr === 'scrLicences' ? 'scrAbout' : 'scrHome');
-    return true;
+
+  // ---------- home: the timeline ----------
+  const GROUPS = [['overdue', 'Expired'], ['soon', 'Due soon'], ['later', 'Later'], ['nodate', 'No date yet'], ['lifelong', 'Never expires']];
+  const CHIP = { overdue: 'high', soon: 'medium', later: 'ok', nodate: '', lifelong: 'ok' };
+  async function renderHome() {
+    if (!store) return;
+    const all = await store.cards(), day = today(), q = $('q').value;
+    $('intro').hidden = all.length > 0;
+    $('searchRow').hidden = all.length < 6 && !q;
+    const list = K.timeline(all.filter(c => K.matches(c, q)), day);
+    $('noMatch').hidden = !(all.length && !list.length);
+    const box = $('timeline'); box.textContent = '';
+    for (const [g, title] of GROUPS) {
+      const cards = list.filter(c => K.group(c, day) === g);
+      if (!cards.length) continue;
+      const sec = el('section', 'group g-' + g);
+      sec.append(el('h2', '', title));
+      const ul = el('ul', 'rows');
+      for (const c of cards) {
+        const li = el('li'), b = el('button', 'row-card');
+        b.type = 'button'; b.dataset.id = c.id;
+        const main = el('span', 'rc-main'), name = el('b', '', c.name);
+        name.setAttribute('translate', 'no');
+        main.append(name, el('small', '', [kindName(c), c.person].filter(Boolean).join(' · ')));
+        if (c.person) main.lastChild.setAttribute('translate', 'no');
+        const side = el('span', 'rc-side');
+        if (g === 'lifelong') side.append(el('small', '', 'No expiry'));
+        else if (g === 'nodate') side.append(el('small', '', 'Add a date'));
+        else {
+          const left = K.daysLeft(c, day);
+          side.append(el('span', 'rc-date', fmt(c.expires)));
+          const chip = el('span', 'chip ' + CHIP[g]); chip.append(el('i'), el('span', '', short(left)));
+          side.append(chip);
+        }
+        b.append(main, side);
+        b.onclick = () => openCard(c.id);
+        li.append(b); ul.append(li);
+      }
+      sec.append(ul); box.append(sec);
+    }
+  }
+  function short(left) {   // the chip on a row: "12 days ago", "today", "45 days", "8 months", "3 years"
+    if (left < 0) return -left === 1 ? '1 day ago' : `${-left} days ago`;
+    if (left === 0) return 'today';
+    if (left <= 60) return plural(left, 'day');
+    if (left < 730) return plural(Math.round(left / 30.44), 'month');
+    return plural(Math.floor(left / 365.25), 'year');
+  }
+  $('q').addEventListener('input', () => renderHome());
+
+  // ---------- adding: what kind ----------
+  let pending = [];   // photos shared to the app before the kind is chosen
+  $('btnAdd').onclick = () => { pending = []; $('addPhotosNote').hidden = true; go('scrAdd'); };
+  $('kinds').addEventListener('click', e => {
+    const b = e.target.closest('.kind-btn');
+    if (!b) return;
+    const kind = b.dataset.kind, type = b.dataset.type || '';
+    const name = type ? TYPE_NAMES[type] : kind === 'other' ? '' : KIND_NAMES[kind];
+    startEdit({ kind, type, name, reminders: K.defaultReminders(kind === 'document' ? type : '') }, true);
+    swap('scrEdit');
+    const files = pending; pending = [];
+    if (files.length) addPhotos(files); else $('fName').focus();
+  });
+
+  // ---------- the card's form ----------
+  // ed: the card being edited: its saved form (null for a new one), the photos (kept ones and new ones), the reminders
+  let ed = null;
+  function startEdit(card, isNew) {
+    ed = { id: isNew ? null : card.id, base: isNew ? null : card, photos: [], removed: [], reminders: (card.reminders || []).slice(),
+      remTouched: !isNew, history: card.history || [], dirty: false };
+    $('editTitle').textContent = isNew ? 'New card' : 'Edit card';
+    $('fKind').value = card.kind || 'other';
+    $('fType').value = card.type || '';
+    $('fName').value = card.name || '';
+    $('fPerson').value = card.person || '';
+    $('fExpires').value = card.expires || '';
+    $('fLifelong').checked = !!card.lifelong;
+    $('fIssued').value = card.issued || '';
+    $('fRepeat').value = card.repeat ? `${card.repeat.every}:${card.repeat.unit}` : '';
+    if (!$('fRepeat').value && card.repeat) $('fRepeat').value = '';
+    $('fNumber').value = card.number || '';
+    $('fNote').value = card.note || '';
+    $('more').open = !isNew && !!(card.issued || card.repeat || card.number || card.note);
+    for (const e of ['eName', 'eExpires', 'eIssued']) $(e).textContent = '';
+    for (const pid of card.photos || []) ed.photos.push({ pid, url: '', busy: false });
+    syncForm(); renderReminders(); renderEditPhotos();
+    if (!isNew) for (const p of ed.photos) loadKept(p);
+  }
+  async function loadKept(p) {
+    try { const b = await store.photo(ed.id, p.pid); if (b) { p.url = URL.createObjectURL(new Blob([b], { type: 'image/jpeg' })); renderEditPhotos(); } }
+    catch (e) { failed('Could not open a photo', e); }
+  }
+  function syncForm() {
+    const doc = $('fKind').value === 'document', life = $('fLifelong').checked;
+    $('fTypeRow').hidden = !doc;
+    $('fExpires').disabled = life;
+    $('fRemRow').hidden = life;
+    $('fRepeatRow').hidden = life;
+    $('btnFromPhoto').hidden = life;
+  }
+  for (const f of ['fKind', 'fType', 'fLifelong']) $(f).addEventListener('change', () => {
+    if (!ed.remTouched) ed.reminders = K.defaultReminders($('fKind').value === 'document' ? $('fType').value : '');
+    syncForm(); renderReminders();
+  });
+  $('editForm').addEventListener('input', () => { if (ed) ed.dirty = true; });
+  function renderReminders() {
+    const ul = $('fReminders'); ul.textContent = '';
+    ed.reminders.sort((a, b) => remDays(b) - remDays(a));
+    if (!ed.reminders.length) ul.append(el('li', 'dev-meta', 'No reminders'));
+    ed.reminders.forEach((r, i) => {
+      const li = el('li', 'chip rem'), x = el('button', 'rem-x', '×');
+      x.type = 'button'; x.setAttribute('aria-label', `Remove the reminder ${remText(r)} before`);
+      x.onclick = () => { ed.reminders.splice(i, 1); ed.remTouched = ed.dirty = true; renderReminders(); };
+      li.append(el('span', '', remText(r)), x); ul.append(li);
+    });
+  }
+  $('btnRemAdd').onclick = () => {
+    const n = Math.round(+$('fRemN').value), unit = $('fRemUnit').value;
+    if (!(n >= 1 && n <= (unit === 'days' ? 730 : 24))) { toast(unit === 'days' ? 'Between 1 and 730 days.' : 'Between 1 and 24 months.'); return; }
+    if (ed.reminders.length >= K.LIMITS.reminders) { toast(`${K.LIMITS.reminders} reminders at most.`); return; }
+    if (!ed.reminders.some(r => r.n === n && r.unit === unit)) ed.reminders.push({ n, unit });
+    ed.remTouched = ed.dirty = true; renderReminders();
   };
-  show('scrHome');
+  $('btnRemReset').onclick = () => { ed.reminders = K.defaultReminders($('fKind').value === 'document' ? $('fType').value : ''); ed.remTouched = ed.dirty = true; renderReminders(); };
+
+  // the photos on the form
+  function renderEditPhotos() {
+    const ul = $('editPhotos'); ul.textContent = '';
+    ed.photos.forEach(p => {
+      const li = el('li', 'photo'), b = el('button', 'photo-thumb');
+      b.type = 'button'; b.setAttribute('aria-label', p.busy ? 'Photo, being prepared' : 'Open the photo');
+      if (p.url) { const img = el('img'); img.src = p.url; img.alt = ''; b.append(img); }
+      if (p.busy) { const v = el('div', 'busy-veil'); v.append(el('i')); b.append(v); }
+      b.onclick = () => { if (!p.busy) openPhoto(p); };
+      li.append(b); ul.append(li);
+    });
+    const n = ed.photos.length;
+    $('photoCount').textContent = n ? `${n} of ${K.LIMITS.photos}` : '';
+  }
+  // web: the file inputs; Android: the phone's own camera app and file picker (native.js)
+  const fromInput = input => { const files = Array.from(input.files || []); input.value = ''; if (files.length) addPhotos(files); };
+  $('fileTake').onchange = e => fromInput(e.target);
+  $('fileChoose').onchange = e => fromInput(e.target);
+  const nativeFiles = list => list.map(f => f.bytes ? new Blob([f.bytes], { type: f.mime || 'image/jpeg' }) : Object.assign(new Blob([]), { tooLarge: f.size }));
+  if (NATIVE) {
+    $('btnTake').onclick = async () => { try { addPhotos(nativeFiles(await RenewNative.takePhoto())); } catch (e) { failed('Could not take the photo', e); } };
+    $('btnChoose').onclick = async () => { try { addPhotos(nativeFiles(await RenewNative.pickFiles('photos'))); } catch (e) { failed('Could not open the photos', e); } };
+  }
+
+  // A photo: its page found (or the whole photo when the outline found isn't usable: src/page.js), flattened and read,
+  // then redrawn at KEEP_SIDE and cleaned. The photo as taken stays in memory only while the form is open (for placing
+  // the corners again) and is never kept or sent.
+  // read: read the date even when the form already has one ("From a photo")
+  async function addPhotos(blobs, read) {
+    const room = K.LIMITS.photos - ed.photos.length;
+    if (blobs.length > room) toast(room ? `A card can have ${K.LIMITS.photos} photos: only the first ${room} were added.` : `A card can have ${K.LIMITS.photos} photos at most.`);
+    const added = [];
+    for (const blob of blobs.slice(0, Math.max(0, room))) {
+      if (blob.tooLarge || blob.size > MAX_BYTES) { toast('That photo is too large (over 60 MB).'); continue; }
+      const p = { pid: null, key: 'p' + (++seq), blob, url: '', busy: true, turns: 0 };
+      ed.photos.push(p); added.push(p);
+    }
+    if (!added.length) return;
+    ed.dirty = true; renderEditPhotos();
+    // read the date straight away when the card has none yet
+    const reading = !!read || (!$('fExpires').value && !$('fLifelong').checked);
+    if (reading) openRead(added[0], true);
+    for (const p of added) {
+      try {
+        const d = await FlatbedWork.detect(p.key, p.blob);
+        Object.assign(p, { w: d.w, h: d.h, found: !!d.quad && RenewPage.usable(d.quad, d.w, d.h) });
+        p.quad = p.found ? d.quad : RenewPage.whole(d.w, d.h);
+        await develop(p, reading);
+      } catch (e) {
+        ed.photos.splice(ed.photos.indexOf(p), 1);
+        if (reading && rd && rd.p === p) { readFailed(e); }
+        else failed('Could not use the photo', e);
+      }
+      renderEditPhotos();
+    }
+    if (reading && rd && added.length > 1 && !(rd.p.read && rd.p.read.expiry)) {
+      // several photos at once (both sides of a card): show the one where a date was found
+      const better = added.find(p => p.read && (p.read.expiry || p.read.lifelong));
+      if (better && better !== rd.p) showRead(better);
+    }
+  }
+  // flatten, read (with withText), redraw and clean
+  async function develop(p, withText) {
+    p.busy = true; if (ed) renderEditPhotos();
+    if (rd && rd.p === p) readBusy(true);
+    const look = { quad: p.quad, turns: p.turns, mode: 'enhanced', strength: 0, flip: false };
+    let skew = 'auto';
+    p.read = null;
+    if (withText && ocrOk) {
+      const g = await FlatbedWork.render(p.key, p.blob, Object.assign({}, look, { skew, maxSide: READ_SIDE, out: 'pgm' }));
+      skew = g.skew;
+      if (rd && rd.p === p) $('readMsg').textContent = 'Reading the text on this device. The first time takes longest.';
+      p.read = await D.fromPhoto(FlatbedOcr.recognize, g.pgm, { order, today: today() });
+      p.readW = g.w; p.readH = g.h;
+      ocrIdle();
+    }
+    const j = await FlatbedWork.render(p.key, p.blob, Object.assign({}, look, { skew, maxSide: KEEP_SIDE, out: 'jpeg', quality: 0.85 }));
+    const clean = await UnmarkedClean.clean(new Uint8Array(await j.blob.arrayBuffer()));
+    p.bytes = clean.bytes; p.jw = j.w; p.jh = j.h;
+    if (p.url) URL.revokeObjectURL(p.url);
+    p.url = URL.createObjectURL(new Blob([p.bytes], { type: 'image/jpeg' }));
+    p.busy = false;
+    if (ed) renderEditPhotos();
+    if (rd && rd.p === p) showRead(p);
+  }
+  // the text recognition engine takes a lot of memory: stopped a minute after the last reading
+  let ocrTimer = 0;
+  const ocrIdle = () => { clearTimeout(ocrTimer); ocrTimer = setTimeout(() => FlatbedOcr.stop(), 60000); };
+
+  // saving the form
+  $('editForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    if (ed.photos.some(p => p.busy)) { toast('Wait a moment: a photo is still being prepared.'); return; }
+    const rep = $('fRepeat').value.split(':');
+    const input = {
+      id: ed.id || undefined, kind: $('fKind').value, type: $('fType').value, name: $('fName').value, person: $('fPerson').value,
+      expires: $('fExpires').value || null, issued: $('fIssued').value || null, lifelong: $('fLifelong').checked,
+      repeat: rep[0] ? { every: +rep[0], unit: rep[1] } : null, reminders: ed.reminders, history: ed.history,
+      number: $('fNumber').value, note: $('fNote').value
+    };
+    const errs = { eName: '', eExpires: '', eIssued: '' };
+    try {
+      const { card, problems } = await store.save(input);
+      if (problems.length) {
+        if (problems.includes('name')) errs.eName = 'Give the card a name.';
+        if (problems.includes('expires')) errs.eExpires = 'That date isn\'t valid.';
+        if (problems.includes('expires-before-issued')) errs.eExpires = 'The expiry date has to come after the issue date.';
+        if (problems.includes('issued')) errs.eIssued = 'That date isn\'t valid.';
+        for (const [k, v] of Object.entries(errs)) $(k).textContent = v;
+        if (errs.eIssued || (problems.includes('expires-before-issued'))) $('more').open = errs.eIssued ? true : $('more').open;
+        (errs.eName ? $('fName') : errs.eExpires ? $('fExpires') : $('fIssued')).focus();
+        return;
+      }
+      for (const pid of ed.removed) await store.removePhoto(card.id, pid);
+      for (const p of ed.photos) if (!p.pid && p.bytes) p.pid = await store.addPhoto(card.id, p.bytes);
+      const isNew = !ed.id;
+      dropEdit();
+      if (isNew) countUse();
+      toast(isNew ? 'Card added.' : 'Saved.');
+      nav.length = 0; nav.push('scrHome');
+      openCard(card.id);
+    } catch (err) { failed('Could not save the card', err); }
+  });
+  $('btnEditCancel').onclick = back;
+  // leaving the form: ask first when something was changed; force: leave without asking (true when left)
+  async function closeEdit(force) {
+    if (!ed) return true;
+    if (!force && ed.dirty && !(await ask('Leave without saving? The changes are lost.', 'Leave'))) return false;
+    dropEdit();
+    return true;
+  }
+  function dropEdit() {
+    if (!ed) return;
+    for (const p of ed.photos) { if (p.url) URL.revokeObjectURL(p.url); if (p.key) FlatbedWork.forget(p.key); }
+    if (cn) { URL.revokeObjectURL(cn.url); cn = null; }
+    ed = null; rd = null;
+  }
+
+  // ---------- reading the date ----------
+  // rd: the photo being read, and what was chosen
+  let rd = null;
+  function openRead(p, busy) {
+    rd = { p, choice: null };
+    go('scrRead');
+    $('readTitle').textContent = 'Reading the date…';
+    $('readMsg').textContent = ocrOk ? 'Finding the page in the photo.' : '';
+    $('readImg').removeAttribute('src');
+    for (const b of ['btnReadUse', 'btnReadLifelong', 'btnReadCorners']) $(b).hidden = true;
+    $('readChoices').hidden = true; $('readBox').hidden = true;
+    readBusy(!!busy);
+    if (!busy) showRead(p);
+  }
+  const readBusy = on => { $('readBusy').hidden = !on; $('btnReadSkip').disabled = false; };
+  function readFailed(e) {
+    readBusy(false);
+    $('readTitle').textContent = 'This photo can\'t be used';
+    $('readMsg').textContent = e && e.message || String(e);
+  }
+  function showRead(p) {
+    rd.p = p; rd.choice = null;
+    readBusy(false);
+    $('readImg').src = p.url;
+    const r = p.read, opts = $('readOptions'); opts.textContent = '';
+    const box = $('readBox'); box.hidden = true;
+    $('btnReadCorners').hidden = false;
+    $('btnReadLifelong').hidden = true;
+    let title, msg = '', legend = '', choices = [];
+    if (!ocrOk) { title = 'Reading needs a newer browser'; msg = 'This browser can\'t run the text recognition. Type the date yourself.'; }
+    else if (r && r.expiry) {
+      const x = r.expiry, doubts = x.doubts || [];
+      choices = x.options.map(o => ({ date: o }));
+      if (x.box && p.readW) {   // mark where the date is on the page
+        const k = 100 / p.readW, kh = 100 / p.readH;
+        Object.assign(box.style, { left: x.box.x * k + '%', top: x.box.y * kh + '%', width: x.box.w * k + '%', height: x.box.h * kh + '%' });
+        box.hidden = false;
+      }
+      const where = x.source === 'mrz' ? 'in the machine-readable lines at the bottom' : 'next to its label';
+      if (choices.length === 1) {
+        title = 'Expiry date found';
+        msg = `${fmt(x.date)}, ${where}.` + (x.monthOnly ? ' Only the month is printed, so the last day of the month is used.' : '') + ' Check it against the paper.';
+      } else {
+        title = 'Which date is it?';
+        msg = doubts.includes('year') || doubts.includes('twins-differ')
+          ? 'The dates printed on this card don\'t agree with each other (one of them was probably misread). Pick the one that matches the paper.'
+          : doubts.includes('before-issue') ? 'The date read comes before the issue date, so it was probably misread. Pick the one that matches the paper.'
+          : 'This date can be read with the day first or the month first. Pick the one that matches the paper.';
+        legend = 'The expiry date is';
+      }
+      if (choices.length === 1) rd.choice = choices[0].date;
+    } else if (r && r.lifelong) {
+      title = 'It never expires?'; msg = 'The page seems to say it is valid for life. If so, choose "Never expires".';
+      $('btnReadLifelong').hidden = false;
+    } else {
+      title = 'No expiry date found';
+      choices = r ? r.candidates.filter((c, i, a) => a.findIndex(o => o.date === c.date) === i).slice(0, 6).map(c => ({ date: c.date, label: c.label })) : [];
+      msg = choices.length ? 'These dates are on the page. If one is the expiry date, pick it; or type it yourself.' : 'Try a sharper photo with the paper filling most of it, adjust the page, or type the date yourself.';
+      legend = 'Dates on the page';
+    }
+    $('readTitle').textContent = title;
+    $('readMsg').textContent = msg;
+    $('readLegend').textContent = legend;
+    $('readChoices').hidden = !(choices.length > 1 || (choices.length && !(r && r.expiry)));
+    for (const c of choices) {
+      const l = el('label', 'check'), i = el('input'), s = el('span');
+      i.type = 'radio'; i.name = 'readPick'; i.value = c.date;
+      i.onchange = () => { rd.choice = c.date; $('btnReadUse').hidden = false; };
+      s.append(el('b', '', fmt(c.date)));
+      if (c.label) s.append(el('small', '', { issue: 'Issue date', expiry: 'Expiry', period: 'Period', 'range-end': 'End of a period' }[c.label] || ''));
+      l.append(i, s); opts.append(l);
+    }
+    $('btnReadUse').hidden = !rd.choice;
+  }
+  $('btnReadUse').onclick = () => {
+    if (!rd || !rd.choice) return;
+    $('fExpires').value = rd.choice; $('fLifelong').checked = false; $('eExpires').textContent = '';
+    // an issue date read from the same page, when the form has none
+    const iss = rd.p.read && rd.p.read.candidates.filter(c => c.label === 'issue' && c.options.length === 1 && c.date < rd.choice).pop();
+    if (iss && !$('fIssued').value) $('fIssued').value = iss.date;
+    // a passport's or visa's kind from its machine-readable lines, when the form doesn't say
+    const x = rd.p.read && rd.p.read.expiry;
+    if (x && x.kind && TYPE_NAMES[x.kind] && $('fKind').value === 'document' && !$('fType').value) $('fType').value = x.kind;
+    ed.dirty = true; syncForm(); rd = null; pop();
+    toast(`Expiry date set: ${fmt($('fExpires').value)}.`);
+  };
+  $('btnReadLifelong').onclick = () => { $('fLifelong').checked = true; ed.dirty = true; syncForm(); renderReminders(); rd = null; pop(); };
+  $('btnReadSkip').onclick = () => { rd = null; pop(); $('fExpires').focus(); };
+  $('btnReadCorners').onclick = () => openCorners(rd.p);
+  // "From a photo" beside the date: a photo added in this visit to the form is read (kept photos are only the redrawn
+  // copy, so they aren't read again); without one, a photo is taken (Android: the phone's camera app) or chosen (in a
+  // browser, phones offer the camera there too), added to the card and read
+  $('btnFromPhoto').onclick = async () => {
+    const p = ed.photos.find(x => x.read && x.read.expiry) || ed.photos.find(x => x.read) || ed.photos.find(x => x.blob && !x.busy);
+    if (p) {
+      if (p.read) { openRead(p, false); return; }
+      openRead(p, true);
+      develop(p, true).catch(readFailed);
+      return;
+    }
+    if (!NATIVE) { $('fileRead').click(); return; }
+    try { const got = nativeFiles(await RenewNative.takePhoto()); if (got.length) addPhotos(got, true); } catch (e) { failed('Could not take the photo', e); }
+  };
+  $('fileRead').onchange = e => { const files = Array.from(e.target.files || []); e.target.value = ''; if (files.length) addPhotos(files, true); };
+  async function readBack() { rd = null; return true; }
+
+  // ---------- placing the corners ----------
+  // over the photo as taken; a finger near a corner moves the nearest one (the photo itself ignores touches)
+  let cn = null;
+  const handles = Array.from(document.querySelectorAll('#cornerStage .handle'));
+  function openCorners(p) {
+    if (!p.blob) return;
+    cn = { p, quad: p.quad.map(q => q.slice()), url: URL.createObjectURL(p.blob), drag: -1 };
+    $('cornerImg').onload = placeHandles;
+    $('cornerImg').src = cn.url;
+    go('scrCorners');
+  }
+  function frame() {
+    const img = $('cornerImg'), st = $('cornerStage').getBoundingClientRect(), r = img.getBoundingClientRect();
+    return { x: r.left - st.left, y: r.top - st.top, k: r.width / cn.p.w };
+  }
+  function placeHandles() {
+    if (!cn) return;
+    const f = frame(), pts = cn.quad.map(([x, y]) => [f.x + x * f.k, f.y + y * f.k]);
+    handles.forEach((h, i) => { h.style.left = pts[i][0] + 'px'; h.style.top = pts[i][1] + 'px'; });
+    $('cropPoly').setAttribute('points', pts.map(p => p.join(',')).join(' '));
+  }
+  window.addEventListener('resize', () => { if (cn) placeHandles(); });
+  // the whole screen listens, so a corner on the photo's edge can be caught by a finger just outside the photo
+  const stage = $('cornerStage'), grab = $('scrCorners');
+  grab.addEventListener('pointerdown', e => {
+    if (!cn || e.target.closest('.acts-row')) return;
+    const st = stage.getBoundingClientRect(), f = frame(), x = e.clientX - st.left, y = e.clientY - st.top;
+    let best = -1, bd = 60;
+    cn.quad.forEach(([qx, qy], i) => { const d = Math.hypot(f.x + qx * f.k - x, f.y + qy * f.k - y); if (d < bd) { bd = d; best = i; } });
+    if (best < 0) return;
+    cn.drag = best; cn.off = [f.x + cn.quad[best][0] * f.k - x, f.y + cn.quad[best][1] * f.k - y];
+    grab.setPointerCapture(e.pointerId); e.preventDefault();
+  });
+  grab.addEventListener('pointermove', e => {
+    if (!cn || cn.drag < 0) return;
+    const st = stage.getBoundingClientRect(), f = frame();
+    const x = (e.clientX - st.left + cn.off[0] - f.x) / f.k, y = (e.clientY - st.top + cn.off[1] - f.y) / f.k;
+    cn.quad[cn.drag] = [Math.max(0, Math.min(cn.p.w, x)), Math.max(0, Math.min(cn.p.h, y))];
+    placeHandles();
+  });
+  const endDrag = () => { if (cn) cn.drag = -1; };
+  grab.addEventListener('pointerup', endDrag); grab.addEventListener('pointercancel', endDrag);
+  handles.forEach((h, i) => h.addEventListener('keydown', e => {   // keyboard: arrow keys move the corner
+    const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (!d || !cn) return;
+    e.preventDefault();
+    const step = (e.shiftKey ? 40 : 8) / frame().k;
+    cn.quad[i] = [Math.max(0, Math.min(cn.p.w, cn.quad[i][0] + d[0] * step)), Math.max(0, Math.min(cn.p.h, cn.quad[i][1] + d[1] * step))];
+    placeHandles();
+  }));
+  function cornersDone(quad) {
+    const p = cn.p;
+    if (!RenewPage.usable(quad, p.w, p.h)) { toast('Those corners don\'t make a page. Drag each one onto a corner of the paper.'); return; }
+    URL.revokeObjectURL(cn.url); cn = null;
+    p.quad = quad;
+    pop();   // back to the reading
+    openReadAgain(p);
+  }
+  function openReadAgain(p) {
+    $('readTitle').textContent = 'Reading the date…'; $('readMsg').textContent = ''; $('readChoices').hidden = true; $('readBox').hidden = true;
+    for (const b of ['btnReadUse', 'btnReadLifelong', 'btnReadCorners']) $(b).hidden = true;
+    readBusy(true);
+    develop(p, true).catch(readFailed);
+  }
+  $('btnCornersDone').onclick = () => { if (cn) cornersDone(cn.quad); };
+  $('btnCornersWhole').onclick = () => { if (cn) cornersDone(RenewPage.whole(cn.p.w, cn.p.h)); };
+  leave.scrCorners = async () => { if (cn) { URL.revokeObjectURL(cn.url); cn = null; } return true; };
+
+  // ---------- a card ----------
+  let shown = null, shownUrls = [];
+  async function openCard(id, again) {
+    let c;
+    try { c = await store.card(id); } catch (e) { failed('Could not open the card', e); return; }
+    if (!c) { home(); return; }
+    shown = id;
+    if (!again) go('scrCard');
+    const day = today(), g = K.group(c, day), left = K.daysLeft(c, day);
+    $('dName').textContent = c.name;
+    $('dKind').textContent = [kindName(c), c.person].filter(Boolean).join(' · ');
+    const chip = $('dChip'); chip.className = 'chip ' + CHIP[g]; chip.lastChild.textContent = GROUPS.find(x => x[0] === g)[1];
+    $('dCount').textContent = g === 'lifelong' ? 'Never expires' : g === 'nodate' ? 'No expiry date yet: use Edit to add it.' : until(left, c.expires);
+    $('dCount').className = 'countdown ' + g;
+    const facts = [];
+    if (c.expires) facts.push(['Expires', fmt(c.expires)]);
+    if (c.issued) facts.push(['Issued', fmt(c.issued)]);
+    if (c.repeat) facts.push(['Repeats', `Every ${c.repeat.every === 1 ? c.repeat.unit.slice(0, -1) : plural(c.repeat.every, c.repeat.unit.slice(0, -1))}`]);
+    const next = K.nextReminder(c, day);
+    if (c.expires && !c.lifelong) facts.push(['Reminders', c.reminders.length ? c.reminders.map(remText).join(', ') + ' before' + (next ? ` (next: ${fmt(next)})` : '') : 'None']);
+    if (c.history.length) facts.push(['Earlier expiry dates', c.history.slice().reverse().map(h => fmt(h.expires)).join(', ')]);
+    fill($('dFacts'), facts);
+    const priv = [];
+    if (c.number) priv.push(['Number', c.number, true]);
+    if (c.note) priv.push(['Note', c.note, true]);
+    fill($('dPrivFacts'), priv); $('dPrivate').hidden = !priv.length;
+    $('btnRenewed').hidden = c.lifelong;
+    // photos
+    for (const u of shownUrls) URL.revokeObjectURL(u);
+    shownUrls = [];
+    const ul = $('dPhotos'); ul.textContent = '';
+    for (const pid of c.photos) {
+      const li = el('li', 'photo'), b = el('button', 'photo-thumb');
+      b.type = 'button'; b.setAttribute('aria-label', 'Open the photo');
+      li.append(b); ul.append(li);
+      store.photo(id, pid).then(bytes => {
+        if (!bytes) return;
+        const u = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' })); shownUrls.push(u);
+        const img = el('img'); img.src = u; img.alt = ''; b.append(img);
+        b.onclick = () => openPhoto({ url: u });
+      }).catch(e => failed('Could not open a photo', e));
+    }
+  }
+  function fill(dl, rows) {
+    dl.textContent = '';
+    for (const [k, v, mine] of rows) { const dd = el('dd', mine ? 'mine' : '', v); if (mine) dd.setAttribute('translate', 'no'); dl.append(el('dt', '', k), dd); }
+  }
+  $('btnEdit').onclick = async () => {
+    try { const c = await store.card(shown); startEdit(c, false); go('scrEdit'); } catch (e) { failed('Could not open the card', e); }
+  };
+  $('btnDelete').onclick = async () => {
+    const c = (await store.cards()).find(x => x.id === shown);
+    if (!c || !(await ask(`Delete "${c.name}" and its photos from this device? This can't be undone.`, 'Delete'))) return;
+    try { await store.remove(shown); shown = null; toast('Card deleted.'); home(); } catch (e) { failed('Could not delete the card', e); }
+  };
+
+  // ---------- renewed ----------
+  $('btnRenewed').onclick = async () => {
+    const c = (await store.cards()).find(x => x.id === shown);
+    if (!c) return;
+    $('rExpires').value = K.nextByRepeat(c, today()) || '';
+    $('rExpires').min = c.expires ? K.addDays(c.expires, 1) : '1900-01-01';
+    $('eRenew').textContent = '';
+    $('renewMsg').textContent = c.expires ? `It expired, or expires, on ${fmt(c.expires)}. When does the new one expire?` : 'When does the new one expire?';
+    go('scrRenew');
+    $('rExpires').focus();
+  };
+  $('btnRenewSave').onclick = async () => {
+    try {
+      const c = await store.card(shown), v = $('rExpires').value;
+      if (!K.isDay(v)) { $('eRenew').textContent = 'Enter the new date.'; return; }
+      let r;
+      try { r = K.renew(c, v, today()); } catch (e) { $('eRenew').textContent = e.message === 'expires' ? 'That date isn\'t valid.' : e.message; return; }
+      const { problems } = await store.save(r);
+      if (problems.length) { $('eRenew').textContent = 'That date isn\'t valid.'; return; }
+      countUse();
+      toast(`Renewed: now expires ${fmt(v)}.`);
+      pop();
+    } catch (e) { failed('Could not save', e); }
+  };
+
+  // ---------- photo viewer ----------
+  let viewing = null;
+  function openPhoto(p) {
+    viewing = p;
+    $('photoImg').src = p.url;
+    $('btnPhotoDelete').hidden = !ed || !ed.photos.includes(p);
+    go('scrPhoto');
+  }
+  $('btnPhotoDelete').onclick = async () => {
+    if (!ed || !viewing || !(await ask('Remove this photo from the card? (It is removed when you save.)', 'Remove'))) return;
+    const p = viewing, i = ed.photos.indexOf(p);
+    if (i >= 0) ed.photos.splice(i, 1);
+    if (p.pid) ed.removed.push(p.pid);
+    if (p.key) FlatbedWork.forget(p.key);
+    ed.dirty = true; viewing = null; renderEditPhotos(); pop();
+  };
+
+  // ---------- settings ----------
+  for (const r of document.querySelectorAll('input[name="order"]')) r.addEventListener('change', async () => {
+    order = r.value;
+    try { await store.setSetting('order', order); } catch (e) { failed('Could not save the setting', e); }
+  });
+
+  // ---------- gentle donation request (same as the studio's other apps) ----------
+  // Each card added or renewed counts as one use. At 5, 15 and 40 uses a card appears on the home screen; "Not now"
+  // hides it until the next milestone, and after Ko-fi is tapped it never appears again.
+  const SUP_KEY = 'renew.support', DONATE_AT = [5, 15, 40];
+  const getSup = () => { try { return JSON.parse(localStorage.getItem(SUP_KEY) || '{}') || {}; } catch (e) { return {}; } };
+  const putSup = p => { try { localStorage.setItem(SUP_KEY, JSON.stringify(Object.assign(getSup(), p))); } catch (e) {} };
+  function donateShown() {
+    const c = $('donateCard'); if (!c) return;
+    const s = getSup(), n = +s.uses || 0, m = DONATE_AT.filter(x => n >= x).pop() || 0;
+    c.hidden = !!s.donateDone || !m || (+s.donateSeen || 0) >= m;
+    c.dataset.m = m;
+  }
+  function countUse() { putSup({ uses: (+getSup().uses || 0) + 1 }); donateShown(); }
+  if ($('donateCard')) {
+    $('btnDonate').addEventListener('click', () => { putSup({ donateDone: true }); $('donateCard').hidden = true; });
+    $('btnDonateLater').onclick = () => { putSup({ donateSeen: +$('donateCard').dataset.m }); $('donateCard').hidden = true; };
+  }
+
+  // ---------- photos shared to the Android app ("Share → Renew") ----------
+  if (NATIVE) {
+    let taking = false;
+    const take = async () => {
+      if (taking) return; taking = true;
+      try {
+        const got = nativeFiles(await RenewNative.takeShared());
+        if (!got.length) return;
+        if (ed && nav[nav.length - 1] === 'scrEdit') { addPhotos(got); return; }
+        if (ed && !(await closeEdit())) return;
+        nav.length = 0; nav.push('scrHome');
+        pending = got;
+        $('addPhotosNote').textContent = got.length === 1 ? 'One photo was shared to Renew. Choose what it shows.' : `${got.length} photos were shared to Renew. Choose what they show.`;
+        $('addPhotosNote').hidden = false;
+        go('scrAdd');
+      } catch (e) { failed('Could not open the shared photos', e); }
+      finally { taking = false; }
+    };
+    RenewNative.onShared(take);
+    take();
+  }
+
+  // ---------- start ----------
+  (async () => {
+    try { store = await RenewStore.open(RenewStore.indexedDB('renew')); await store.cards(); }
+    catch (e) {
+      console.error(e);
+      store = await RenewStore.open(RenewStore.memory());
+      toast('This browser won\'t let Renew keep data (private window?). Cards added now are lost when the page closes.', 9000);
+    }
+    const saved = await store.setting('order').catch(() => null);
+    order = saved === 'mdy' || saved === 'dmy' ? saved : /^en-US\b/i.test(navigator.language || '') ? 'mdy' : 'dmy';
+    for (const r of document.querySelectorAll('input[name="order"]')) r.checked = r.value === order;
+    donateShown();
+    if (!nav.length) home(); else renderHome();
+  })();
+  paint('scrHome');
 })();

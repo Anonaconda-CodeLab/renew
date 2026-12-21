@@ -1,12 +1,64 @@
 # Renew user manual
 
-> This manual grows with the app. Test build: the cards, reminders and reading dates from photos are still being built.
+> This manual grows with the app. Test build: reminders, the passphrase and backups are still being built.
 
 ## What Renew is for
 
 Renew keeps the documents and dates you mustn't miss in one private place: your passport, visa or permit, driving
 licence, ID card, insurance, car tax, and card or domain renewals. Each one is a card with its dates, a note and
 optional photos, and Renew reminds you well before anything runs out.
+
+## Adding a card
+
+1. Tap **Add a document** and choose what it is: passport, visa, ID card, driving licence, work permit, insurance,
+   vehicle, renewal, or something else.
+2. Give the card a name ("Passport", "Car insurance") and say whose it is if you keep papers for your family.
+   **Don't put numbers in a card's name**: names and dates can always be read on the device (so reminders work), while
+   the number and note can be protected by a passphrase (coming in a later test build).
+3. Enter the expiry date in **Expires**, or tick **Never expires**. Or let Renew read it: tap **From a photo** beside
+   the date and photograph the paper.
+4. Tap **Save**.
+
+### Reading the date from a photo
+
+Lay the paper flat on a darker surface, fill most of the photo with it, and avoid shadows and glare. A passport is
+best photographed open at the photo page, with the two lines of letters and `<` signs at the bottom in the picture.
+Renew finds the page, flattens it and reads the expiry date, all on your device; the first reading takes longest. It
+shows the page with the date it found marked. **Always check it against the paper**, then tap **Use this date**.
+
+- If a date could be read two ways (03/04/2027: 3 April or March 4), or the dates printed on the card don't agree,
+  Renew asks which one is right instead of guessing.
+- If it finds nothing, it lists the other dates on the page, or tap **Type it myself**.
+- If the page was found wrongly, tap **Adjust the page** and drag the corners onto the paper's corners, or use the
+  whole photo.
+
+A photo added under **Photos** while the card has no date yet is read the same way.
+
+You can add up to 12 photos to a card, for example both sides of an ID card. Photos are redrawn before they are kept,
+so they carry none of the camera's hidden data (where and when the photo was taken, the phone's model).
+
+### More
+
+Under **More** on a card's form: the issue date; **Repeats**, for things renewed on a schedule such as a yearly road
+tax or a membership; the **reminder days** (by default 60, 30, 14, 7, 2 and 1 day before the expiry date, and for
+passports also 9 months before, because many countries want six months' validity left); the document's number; and a
+note, for example where the paper is kept or what the renewal needs.
+
+## The timeline
+
+The home screen lists your cards by date: **Expired** first, then **Due soon** (the first reminder has come, or it
+expires within 60 days), **Later**, cards with **No date yet**, and cards that **Never expire**. Tap a card to see its
+dates, reminders and photos.
+
+## When you've renewed something
+
+Open the card and tap **Renewed…**, then enter the new expiry date. For a card that repeats, Renew suggests the next
+date. The old date is kept in the card's history. To add a photo of the new paper, tap **Edit**.
+
+## Settings
+
+Open **About, help and settings** (the ⓘ button) → **Settings** to say whether your papers write dates day first
+(31/12/2027) or month first (12/31/2027). Renew uses this when reading photos and to show dates.
 
 ## Privacy
 

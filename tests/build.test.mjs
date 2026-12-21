@@ -41,7 +41,7 @@ test('headers: a second block on connections, no framing, *.pages.dev kept out o
 });
 
 test('everything is inlined: typefaces (with Thai), shared code, the engine and English and Thai data', () => {
-  for (const g of ['FlatbedScan', 'UnmarkedClean', 'FlatbedOcr', 'RenewDates', 'RenewCrypto', 'RenewCards', 'RenewStore', 'RenewLine', 'renewBack']) assert.ok(html.includes(g), g);
+  for (const g of ['FlatbedScan', 'UnmarkedClean', 'FlatbedOcr', 'RenewDates', 'RenewCrypto', 'RenewCards', 'RenewStore', 'RenewLine', 'RenewPage', 'renewBack']) assert.ok(html.includes(g), g);
   for (const f of ['"Instrument Sans"', '"IBM Plex Sans Thai"', '"IBM Plex Mono"']) assert.match(html, new RegExp(`@font-face\\{font-family:${f}[^}]*src:url\\(data:font/woff2;base64,`), f);
   for (const id of ['srcWork', 'srcOcr', 'binWasm', 'binLang-eng', 'binLang-tha']) assert.ok(html.includes(`id="${id}"`), id);
   assert.ok(!html.includes('binLang-fra'), 'only English and Thai');
@@ -72,4 +72,14 @@ test('the studio basics: donation line, AI line, privacy line, nothing put into 
   assert.match(file('README.md').toString(), /The code is written with Claude \(every commit says so\); the owner\ndesigns and tests the app\./);
   assert.ok(html.includes('Nothing leaves this device.'));
   assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML|document\.write/.test(file('src/app.js').toString()), 'src/app.js');
+});
+
+test('every element the app looks up by id is on the page, once', () => {
+  const app = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
+  const ids = new Set([...app.matchAll(/\$\('([A-Za-z][\w-]*)'\)/g)].map(m => m[1]));
+  assert.ok(ids.size > 50);
+  for (const id of ids) {
+    if (id === 'donateCard' || id === 'btnDonate' || id === 'btnDonateLater') { assert.ok(html.includes(`id="${id}"`), id); continue; }
+    assert.equal(html.split(`id="${id}"`).length - 1, 1, id);
+  }
 });
