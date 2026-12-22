@@ -252,3 +252,29 @@ test('0.1.3: the next date on a 90-day report receipt', () => {
   assert.equal(find('Date of entry 01/10/2026\nNext date of notification 18/03/2027').expiry.date, '2027-03-18');
   assert.equal(find('กำหนดวันมารายงานตัวครั้งต่อไป 18/03/2570').expiry.date, '2027-03-18');
 });
+
+test('0.1.5: Thai driving licences expire on the birthday; used only for a Thai licence, always as a question', () => {
+  const lic = 'ใบอนุญาตขับรถ Private Car Driving Licence';
+  const o = { rule: 'th-licence' };
+  // the expiry line unreadable, issue and birth dates read: worked out (5-year licence first, then a 2-year one)
+  const w = find(`${lic}\nIssue Date 9 February 2023\n%% ~~ ##\nBirth Date 12 March 1980`, o).expiry;
+  assert.equal(w.source, 'birthday'); assert.deepEqual(w.options, ['2028-03-12', '2025-03-12']); assert.deepEqual(w.doubts, ['worked-out']);
+  // issued just after the birthday: the first birthday five years on is nearly six years later
+  assert.equal(find(`${lic}\nIssue Date 20 March 2023\nBirth Date 12 March 1980`, o).expiry.options[0], '2029-03-12');
+  // only the birth date (its label unreadable, so the oldest date): the year is asked, from the next birthday on
+  const y = find(`${lic}\nAaa Aaaa 12 March 1980`, o).expiry;
+  assert.equal(y.source, 'birthday'); assert.deepEqual(y.doubts, ['year-unknown']);
+  assert.deepEqual(y.options, ['2027-03-12', '2028-03-12', '2029-03-12', '2030-03-12', '2031-03-12', '2032-03-12', '2033-03-12']);
+  // an expiry read that isn't on the birthday: the birthday that year comes first, asked
+  const m = find(`${lic}\nIssue Date 9 February 2023 Expiry Date 12 May 2028\nBirth Date 12 March 1980`, o).expiry;
+  assert.deepEqual(m.options.slice(0, 2), ['2028-03-12', '2028-05-12']); assert.ok(m.doubts.includes('birthday'));
+  // one that is: left alone, marked
+  const ok = find(`${lic}\nIssue Date 9 February 2023 Expiry Date 12 March 2028\nBirth Date 12 March 1980`, o).expiry;
+  assert.equal(ok.date, '2028-03-12'); assert.equal(ok.doubts, undefined); assert.equal(ok.birthday, true);
+  // 29 February: the 28th in other years
+  assert.equal(find(`${lic}\nIssue Date 9 February 2023\nBirth Date 29 February 1980`, o).expiry.options[0], '2028-02-29');
+  assert.equal(find(`${lic}\nIssue Date 9 March 2023\nBirth Date 29 February 1980`, o).expiry.options[0], '2029-02-28');
+  // not without the rule, nor without Thai text on the card
+  assert.equal(find('ใบอนุญาต\nBirth Date 12 March 1980').expiry, null);
+  assert.equal(find('Driving Licence\nIssue Date 9 February 2023\nBirth Date 12 March 1980', o).expiry, null);
+});

@@ -291,7 +291,43 @@ const RenewDates = (() => {
     const ranked = found.filter(f => score(f) > 0)
       .sort((a, b) => score(b) - score(a) || (b.worded - a.worded) || (b.options[0] > a.options[0] ? 1 : -1));
     for (const best of ranked) if (suggest(best)) break;
+    if (o.rule === 'th-licence' && lines.some(l => /[\u0E01-\u0E2E]/.test(l.text))) birthdayRule();
     return result;
+
+    // (0.1.5) Thai driving licences expire on the holder's birthday: the first birthday at least five years after the
+    // issue date (two for a temporary licence). On the owner's licence the issue and expiry line was often unreadable
+    // while the birth date was read well (22 Dec 2026). Only with o.rule 'th-licence' (the app: a driving licence) and
+    // Thai text on the card. The birth date: one labelled so, else the oldest date over 15 years ago. Never returned.
+    // Every result of this rule is a question in the app (doubts), never a confident answer.
+    function birthdayRule() {
+      const births = found.filter(f => f.label === 'birth' || (f.label !== 'issue' && f.label !== 'expiry' && f.options.every(x => x < longAgo)));
+      if (!births.length) return;
+      const md = births.map(f => f.options[0]).sort()[0].slice(5);
+      const onBirthday = y => { const m = +md.slice(0, 2); let d = +md.slice(3); while (d > 28 && !realDate(y, m, d)) d--; return iso(y, m, d); };
+      const x = result.expiry;
+      if (x && x.source !== 'mrz') {
+        if (x.options[0].slice(5) === md) { x.birthday = true; return; }
+        // the date read isn't on the birthday: part of it was misread; the birthday in that year is offered first
+        const fix = onBirthday(+x.options[0].slice(0, 4));
+        x.options = [fix].concat(x.options.filter(v => v !== fix));
+        Object.assign(x, { date: fix, ambiguous: true, doubts: [...new Set((x.doubts || []).concat(['birthday']))] });
+        return;
+      }
+      if (x) return;
+      const sevenAgo = `${today.getUTCFullYear() - 7}${todayIso.slice(4)}`;
+      const issued = found.filter(f => f.label === 'issue').map(f => f.options[0]).filter(v => v >= sevenAgo && v <= todayIso).sort().pop();
+      let options, doubt;
+      if (issued) {
+        const after = n => { const t = `${+issued.slice(0, 4) + n}${issued.slice(4)}`; let y = +t.slice(0, 4); if (onBirthday(y) < t) y++; return onBirthday(y); };
+        options = [...new Set([after(5), after(2)])]; doubt = 'worked-out';
+      } else {
+        // only the birthday: which year is the person's to say (from this year's birthday on, the next seven)
+        let y = today.getUTCFullYear(); if (onBirthday(y) < todayIso) y++;
+        options = [0, 1, 2, 3, 4, 5, 6].map(k => onBirthday(y + k)); doubt = 'year-unknown';
+      }
+      result.expiry = { date: options[0], options, ambiguous: options.length > 1, source: 'birthday', doubts: [doubt], box: null, line: null };
+      result.lifelong = false;
+    }
 
     function suggest(best) {
       // the other expiry dates on the same line (Thai and English twins): they should say the same
@@ -356,7 +392,9 @@ const RenewDates = (() => {
     const first = find(await recognize(image.slice(), ['eng']), opts);
     if (first.expiry && first.expiry.source === 'mrz') return first;
     const both = find(await recognize(image.slice(), ['eng', 'tha']), opts);
-    return both.expiry || both.lifelong || !first.expiry ? both : first;
+    // the second pass is used unless only the first found a date (a date worked out from the birthday counts for less
+    // than one read from the card)
+    return (both.expiry && (both.expiry.source !== 'birthday' || !first.expiry)) || both.lifelong || !first.expiry ? both : first;
   }
 
   // for the app's "Reading details" (0.1.1): whether a line looks machine-readable and which checks pass; no values

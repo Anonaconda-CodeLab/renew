@@ -322,7 +322,7 @@
       if (rd && rd.p === p) $('readMsg').textContent = 'Reading the text on this device. The first time takes longest.';
       // each pass's output is kept for "Reading details" (src/report.js) while the form is open
       const passes = [];
-      const readAt = async gg => { passes.length = 0; return D.fromPhoto(async (img, langs) => { const o = await FlatbedOcr.recognize(img, langs); passes.push({ langs, out: o }); return o; }, gg.pgm, { order, today: today() }); };
+      const readAt = async (gg, tag) => { if (!tag) passes.length = 0; return D.fromPhoto(async (img, langs) => { const o = await FlatbedOcr.recognize(img, langs); passes.push({ langs: tag ? langs.concat([tag]) : langs, out: o }); return o; }, gg.pgm, { order, today: today(), rule: thaiLicence() ? 'th-licence' : '' }); };
       p.read = await readAt(g);
       // (0.1.4) nothing found: the photo may be turned (a card photographed sideways the other way, or upside down: the
       // owner's licence, 22 Dec 2026). Each of the four ways round is read once, smaller and in English only, and the
@@ -344,18 +344,54 @@
           p.read = await readAt(g);
         }
       }
+      // (0.1.5) still no expiry read from the card: once more from the plain picture, without the brightening, which
+      // can wash out light print on a coloured card (the owner's Thai licence: its issue and expiry line was unreadable
+      // in every try while the rest read well). Used only if it reads an expiry from the card itself.
+      if ((!p.read.expiry || p.read.expiry.source === 'birthday') && !p.read.lifelong && !p.plainTried) {
+        p.plainTried = true;
+        if (rd && rd.p === p) $('readMsg').textContent = 'No date yet: reading the photo again without brightening it.';
+        const gp = await FlatbedWork.render(p.key, p.blob, Object.assign({}, look, { mode: 'color', skew, maxSide: READ_SIDE, out: 'pgm' }));
+        const r2 = await readAt(gp, 'plain');
+        if (r2.expiry && r2.expiry.source !== 'birthday') { p.read = r2; g = gp; }
+      }
       p.readW = g.w; p.readH = g.h;
       p.report = RenewReport.make({ version: '{{VERSION}}', photo: { w: p.w, h: p.h }, found: p.found, page: { w: g.w, h: g.h }, skew: g.skew, turns: p.turns, passes, result: p.read, today: today() });
       ocrIdle();
     }
     const j = await FlatbedWork.render(p.key, p.blob, Object.assign({}, look, { skew, maxSide: KEEP_SIDE, out: 'jpeg', quality: 0.85 }));
-    const clean = await UnmarkedClean.clean(new Uint8Array(await j.blob.arrayBuffer()));
+    // a new photo gets the watermark before it is kept (a kept one already has it, and isn't kept again)
+    const clean = await UnmarkedClean.clean(p.pid ? new Uint8Array(await j.blob.arrayBuffer()) : await watermark(j.blob));
     p.bytes = clean.bytes; p.jw = j.w; p.jh = j.h;
     if (p.url) URL.revokeObjectURL(p.url);
     p.url = URL.createObjectURL(new Blob([p.bytes], { type: 'image/jpeg' }));
     p.busy = false;
     if (ed) renderEditPhotos();
     if (rd && rd.p === p) showRead(p);
+  }
+  // the card being edited is a driving licence: Thai ones expire on the holder's birthday (dates.js, 0.1.5)
+  const thaiLicence = () => !!ed && $('fKind').value === 'document' && $('fType').value === 'licence';
+  // (0.1.5, owner's decision 22 Dec 2026) every kept photo carries "RENEW · NOT A VALID COPY" in light diagonal rows
+  // across the whole picture, so a copy that gets out (from a backup, or the phone) can't be passed off as the document.
+  // Drawn after the date is read, so the reading isn't affected. Readable on screen; shows on any print or copy.
+  const MARK = 'RENEW · NOT A VALID COPY · ';
+  async function watermark(blob) {
+    const bmp = await createImageBitmap(blob), c = document.createElement('canvas');
+    c.width = bmp.width; c.height = bmp.height;
+    const g = c.getContext('2d'), W = c.width, H = c.height, size = Math.max(14, Math.round(Math.max(W, H) / 26));
+    g.drawImage(bmp, 0, 0); bmp.close && bmp.close();
+    g.save(); g.translate(W / 2, H / 2); g.rotate(-Math.PI / 7);
+    g.font = `700 ${size}px ${getComputedStyle(document.body).fontFamily || 'sans-serif'}`;
+    g.textBaseline = 'middle'; g.lineJoin = 'round';
+    // light, with no outline: the text under it stays dark enough to read (and to be read again by Renew)
+    const tw = g.measureText(MARK).width, half = Math.hypot(W, H) / 2 + tw, step = size * 4.5;
+    g.fillStyle = 'rgba(150,20,50,.22)';
+    for (let k = 0, y = -half; y <= half; y += step, k++) {
+      for (let x = -half - (k % 2) * tw / 2; x <= half; x += tw) g.fillText(MARK, x, y);
+    }
+    g.restore();
+    const out = await new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('The photo could not be saved.')), 'image/jpeg', 0.85));
+    c.width = c.height = 0;
+    return new Uint8Array(await out.arrayBuffer());
   }
   // the text recognition engine takes a lot of memory: stopped a minute after the last reading
   let ocrTimer = 0;
@@ -452,7 +488,18 @@
       const where = x.source !== 'mrz' ? 'next to its label' : x.printed
         ? 'as printed on the page (marked); the machine-readable lines at the bottom say the same'
         : 'in the machine-readable lines at the bottom (marked), which carry their own check digits';
-      if (choices.length === 1 && doubts.length) {
+      if (x.source === 'birthday') {
+        // (0.1.5) worked out from the birth date on a Thai driving licence: always a question
+        title = doubts.includes('year-unknown') ? 'Which year does it expire?' : 'Is this the expiry date?';
+        msg = doubts.includes('year-unknown')
+          ? 'The expiry date couldn\'t be read. Thai driving licences expire on the holder\'s birthday: pick the year printed on the card.'
+          : 'The expiry date couldn\'t be read, so Renew worked it out: Thai driving licences expire on the holder\'s birthday, five years after they\'re issued (two for a temporary licence). Pick the one printed on the card.';
+        legend = doubts.includes('year-unknown') ? 'The card expires on' : 'The expiry date is';
+      } else if (doubts.includes('birthday')) {
+        title = 'Which date is it?';
+        msg = 'Thai driving licences expire on the holder\'s birthday, and the date read doesn\'t fall on it, so part of it was probably misread. Pick the one that matches the card.';
+        legend = 'The expiry date is';
+      } else if (choices.length === 1 && doubts.length) {
         // one reading, but not a certain one (0.1.1): the person confirms it with a tap
         title = 'Is this the expiry date?';
         msg = (doubts.includes('mrz-check') ? 'Part of the machine-readable lines was misread, so check this date against the paper. ' : '') +
@@ -460,7 +507,7 @@
         legend = 'The expiry date is';
       } else if (choices.length === 1) {
         title = 'Expiry date found';
-        msg = `${fmt(x.date)}, ${where}.` + (x.monthOnly ? ' Only the month is printed, so the last day of the month is used.' : '') + ' Check it against the paper.';
+        msg = `${fmt(x.date)}, ${where}.` + (x.birthday ? ' It falls on the holder\'s birthday, as on every Thai driving licence.' : '') + (x.monthOnly ? ' Only the month is printed, so the last day of the month is used.' : '') + ' Check it against the paper.';
       } else {
         title = 'Which date is it?';
         msg = doubts.includes('year') || doubts.includes('twins-differ')

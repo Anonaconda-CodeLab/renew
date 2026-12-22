@@ -36,6 +36,13 @@ shows the page with the date it found marked. **Always check it against the pape
 
 A photo added under **Photos** while the card has no date yet is read the same way. To read a photo again later, tap it on the card's form and choose **Read the date from this photo**.
 
+Every photo Renew keeps carries the words "RENEW · NOT A VALID COPY" in light diagonal rows, so that a copy that ever
+got out couldn't be passed off as your document. You can still read the card on screen. Photos can't be saved,
+shared or printed from Renew.
+
+Thai driving licences expire on the holder's birthday. If Renew can't read the expiry date on one, it works it out
+from the birth and issue dates and asks you to check it against the card.
+
 You can add up to 12 photos to a card, for example both sides of an ID card. Photos are redrawn before they are kept,
 so they carry none of the camera's hidden data (where and when the photo was taken, the phone's model).
 

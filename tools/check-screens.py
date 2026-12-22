@@ -119,6 +119,36 @@ with sync_playwright() as pw:
     page.click('#btnReadSkip'); page.click('#btnEditCancel')
     if page.is_visible('#ask'): page.click('#askYes')
 
+    # a page with no dates: read once more without brightening (0.1.5), then "No expiry date found"
+    nodate = os.path.join(OUT, 'no-dates.jpg')
+    subprocess.run(['convert', '-size', '1600x1000', 'xc:#f4efe6', '-fill', '#222', '-pointsize', '60', '-annotate', '+120+300', 'MEMBERSHIP CARD', '-annotate', '+120+500', 'Republic of Utopia', nodate], check=True)
+    page.click('#btnHome'); add('Something else')
+    page.set_input_files('#fileChoose', nodate)
+    page.wait_for_selector('#scrRead:not([hidden])')
+    page.wait_for_function("() => document.getElementById('readBusy').hidden && !document.getElementById('readTitle').textContent.startsWith('Reading')", timeout=300000)
+    rep3 = page.text_content('#readReport')
+    check(page.text_content('#readTitle') == 'No expiry date found' and 'Pass eng+plain' in rep3, 'no dates: read again without brightening, then nothing found')
+    page.click('#btnReadSkip'); page.click('#btnEditCancel')
+    if page.is_visible('#ask'): page.click('#askYes')
+
+    # a made-up Thai driving licence whose issue and expiry line can't be read: the year is asked (0.1.5)
+    lic = os.path.join(OUT, 'thai-licence-made-up.jpg')
+    subprocess.run(['convert', '-size', '1700x1080', 'xc:#f6eef2', '-font', 'Loma', '-fill', '#222', '-pointsize', '58',
+      '-annotate', '+80+140', 'ใบอนุญาตขับรถยนต์ส่วนบุคคล', '-font', 'DejaVu-Sans', '-pointsize', '44', '-annotate', '+80+220', 'Private Car Driving Licence',
+      '-fill', '#e9d8e2', '-annotate', '+80+420', 'Issue Date 9 February 2023  Expiry Date 12 March 2028',
+      '-fill', '#222', '-pointsize', '48', '-annotate', '+80+640', 'Birth Date 12 March 1980', '-annotate', '+80+760', 'SPECIMEN NOT REAL', lic], check=True)
+    page.click('#btnHome'); add('Driving licence')
+    page.set_input_files('#fileChoose', lic)
+    page.wait_for_selector('#scrRead:not([hidden])')
+    page.wait_for_function("() => document.getElementById('readBusy').hidden && !document.getElementById('readTitle').textContent.startsWith('Reading')", timeout=300000)
+    shot('08c-read-thai-licence')
+    opts = page.eval_on_selector_all('#readOptions input', 'xs => xs.map(x => x.value)')
+    t = page.text_content('#readTitle')
+    check(t in ('Which year does it expire?', 'Is this the expiry date?', 'Expiry date found') and '2028-03-12' in (opts or [page.text_content('#readDate')]) or page.text_content('#readDate') == 'Expires 12 Mar 2028', f'Thai licence: {t} {opts[:3]}')
+    check('1980' not in page.text_content('#scrRead'), 'Thai licence: the birth date is not shown')
+    page.click('#btnReadSkip'); page.click('#btnEditCancel')
+    if page.is_visible('#ask'): page.click('#askYes')
+
     # 4. typed in: a yearly renewal due soon, and an expired licence
     soon = (datetime.date.today() + datetime.timedelta(days=20)).isoformat()
     page.click('#btnHome'); add('Renewal')

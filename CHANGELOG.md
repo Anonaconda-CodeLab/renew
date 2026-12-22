@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.5
+- Every photo kept from now on carries "RENEW · NOT A VALID COPY" in light diagonal rows across the whole picture
+  (owner's decision, 22 Dec 2026: kept photos must not be usable as copies of the documents). It goes on after the
+  date is read; the card stays readable on screen and Renew can still read a kept photo again. Photos kept by earlier
+  test builds are not changed. Photos still can't be saved, shared or printed from Renew.
+- Thai driving licences (with "Driving licence" chosen): they expire on the holder's birthday, the first one at least
+  five years after the issue date. When the expiry can't be read, Renew works it out from the birth and issue dates
+  (5-year licence first, then a 2-year one), or, with only the birth date, asks which year; when the expiry read
+  doesn't fall on the birthday, the birthday that year is offered first. Always as a question. The birth date itself
+  is never shown or offered. (On the owner's licence the issue and expiry line was often unreadable while the birth
+  date was read well.)
+
 ## 0.1.4
 - Photos taken upside down or sideways: when nothing is found, Renew reads the photo all four ways round (smaller,
   English only), and reads properly the way with clearly the most readable words (the owner's licence, 22 Dec 2026:
