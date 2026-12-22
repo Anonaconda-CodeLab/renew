@@ -21,7 +21,9 @@ optional photos, and Renew reminds you well before anything runs out.
 
 ### Reading the date from a photo
 
-Lay the paper flat on a darker surface, fill most of the photo with it, and avoid shadows and glare. A passport is
+Lay the paper flat on a darker surface, fill most of the photo with it, and avoid shadows and glare. For a card
+(ID card, driving licence), **hold the phone sideways** so the card fills the photo: on a white table an upright photo
+leaves the card small and Renew may not find its edges. If it says it couldn't find the edges, tap **Adjust the page**. A passport is
 best photographed open at the photo page, with the two lines of letters and `<` signs at the bottom in the picture.
 Renew finds the page, flattens it and reads the expiry date, all on your device; the first reading takes longest. It
 shows the page with the date it found marked. **Always check it against the paper**, then tap **Use this date**.
@@ -44,6 +46,14 @@ tax or a membership; the **reminder days** (by default 60, 30, 14, 7, 2 and 1 da
 passports also 9 months before, because many countries want six months' validity left); the document's number; and a
 note, for example where the paper is kept or what the renewal needs.
 
+## 90-day reports (Thailand)
+
+Foreigners staying in Thailand on a long-stay visa have to report their address to immigration every 90 days. Choose
+**90-day report** and enter the date the next report is due. Renew reminds you 15 days before (when you can first
+report), then 7, 2 and 1 day before; you can still report up to 7 days after the due date. When you've reported, open
+the card and tap **Renewed…**: Renew suggests the date 90 days later, but go by the date on your receipt. Renew can
+also read the next date from a photo of the receipt.
+
 ## The timeline
 
 The home screen lists your cards by date: **Expired** first, then **Due soon** (the first reminder has come, or it
@@ -59,6 +69,12 @@ date. The old date is kept in the card's history. To add a photo of the new pape
 
 Open **About, help and settings** (the ⓘ button) → **Settings** to say whether your papers write dates day first
 (31/12/2027) or month first (12/31/2027). Renew uses this when reading photos and to show dates.
+
+**Backup** saves everything (cards, photos, numbers, notes, settings) in one file. To move to another phone, save a
+backup, copy the file to the new phone, install Renew there and choose **Restore from a backup**; Renew asks before it
+replaces the cards on that phone, and checks the whole file first, so a wrong or damaged file changes nothing. In this
+test build backups are **not encrypted**: anyone with the file can see your numbers, notes and photos, so keep it
+somewhere private.
 
 **Export the dates** saves a spreadsheet file (CSV) with one row per card: its name, whose it is, kind, issue and
 expiry dates, days left, status, how often it repeats and its reminder days. It never holds document numbers, notes or

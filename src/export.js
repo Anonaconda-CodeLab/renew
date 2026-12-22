@@ -12,7 +12,7 @@ const RenewExport = (() => {
   const K = () => globalThis.RenewCards;
   const COLS = ['name', 'whose', 'kind', 'document', 'issued', 'expires', 'never_expires', 'days_left', 'status', 'repeats', 'reminders_before'];
   const KINDS = { document: 'Document', insurance: 'Insurance', vehicle: 'Vehicle', renewal: 'Renewal', other: 'Other' };
-  const TYPES = { passport: 'Passport', visa: 'Visa', id: 'ID card', licence: 'Driving licence', permit: 'Work permit' };
+  const TYPES = { passport: 'Passport', visa: 'Visa', id: 'ID card', licence: 'Driving licence', permit: 'Work permit', report90: '90-day report' };
   const STATUS = { overdue: 'Expired', soon: 'Due soon', later: 'Later', nodate: 'No date yet', lifelong: 'Never expires' };
   function q(v) {
     v = v == null ? '' : String(v);

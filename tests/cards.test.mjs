@@ -102,3 +102,14 @@ test('today is the phone\'s own date, not UTC (a reminder must not move a day ne
   const late = new Date(2026, 11, 21, 23, 30);   // 23:30 local time on 21 Dec
   assert.equal(K.today(late), '2026-12-21');
 });
+
+test('0.1.3: a 90-day report repeats every 90 days, with reminders from 15 days before', () => {
+  const C = globalThis.RenewCards;
+  const { card, problems } = C.make({ kind: 'document', type: 'report90', name: '90-day report', expires: '2027-01-10',
+    repeat: { every: 90, unit: 'days' }, reminders: C.defaultReminders('report90') }, new Date('2026-12-22T00:00:00Z'));
+  assert.deepEqual(problems, []); assert.equal(card.type, 'report90'); assert.deepEqual(card.repeat, { every: 90, unit: 'days' });
+  assert.deepEqual(card.reminders.map(r => r.n), [15, 7, 2, 1]);
+  assert.equal(C.nextByRepeat(card, '2026-12-22'), '2027-04-10');
+  assert.equal(C.nextByRepeat(card, '2027-05-01'), '2027-07-09', 'past due dates skipped');
+  assert.equal(C.make({ name: 'x', repeat: { every: 400, unit: 'days' } }, new Date()).card.repeat, null);
+});

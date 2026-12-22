@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.3
+After the owner's tests with his Thai driving licence (22 Dec 2026):
+- When the expiry date read comes before the issue date, one digit of the year was probably misread: Renew now also
+  offers the years one digit away that fit (after the issue date, at most 10 years later), first, and asks (2028 read
+  as 2018).
+- When the paper's edges weren't found and the reading isn't certain, the reading screen says so, makes "Adjust the
+  page" the main button, and suggests holding the phone sideways for a card on a darker surface. (On a white table an
+  upright photo of the licence couldn't be read; cropped, it nearly was; sideways, it was.) The manual says the same.
+- New kind: **90-day report** (Thai immigration, owner's request). Repeats every 90 days; reminders 15 (when the
+  window opens), 7, 2 and 1 day before; "Due" instead of "Expires"; "Renewed…" suggests 90 days later and says to go
+  by the receipt. The finder reads "Next date of notification" / "ครั้งต่อไป" on the receipt. Repeats can now be
+  every 90 days.
+- Settings → **Backup** (brought forward from step 6, owner's choice): "Save a backup" (every card, photo, number,
+  note and setting in one file, `renew-backup-YYYY-MM-DD.renew`) and "Restore from a backup" (asks first; the whole
+  file is checked before anything on the phone is replaced, so a wrong or damaged file changes nothing). For moving to
+  another phone. **Not encrypted until the passphrase arrives (step 6)**: Settings and the message after saving say
+  so. The app opens backups up to 60 MB.
+
 ## 0.1.2
 - Passports: when the expiry date read from the machine-readable lines is also printed on the page ("Date of
   expiry … 15 APR 2031"), Renew marks the printed date and says the two match, instead of marking the lines at the

@@ -45,10 +45,11 @@
       <button class="kind-btn" data-kind="document" data-type="id"><b>ID card</b><small>or residence card</small></button>
       <button class="kind-btn" data-kind="document" data-type="licence"><b>Driving licence</b></button>
       <button class="kind-btn" data-kind="document" data-type="permit"><b>Work permit</b></button>
+      <button class="kind-btn" data-kind="document" data-type="report90"><b>90-day report</b><small>Thai immigration</small></button>
       <button class="kind-btn" data-kind="insurance"><b>Insurance</b><small>health, car, home, travel</small></button>
       <button class="kind-btn" data-kind="vehicle"><b>Vehicle</b><small>road tax, inspection</small></button>
       <button class="kind-btn" data-kind="renewal"><b>Renewal</b><small>membership, subscription</small></button>
-      <button class="kind-btn wide" data-kind="other"><b>Something else</b></button>
+      <button class="kind-btn" data-kind="other"><b>Something else</b></button>
     </div>
     <div class="acts-row"><button class="btn" id="btnAddBack">Cancel</button></div>
   </section>
@@ -63,13 +64,13 @@
           <option value="renewal">Renewal</option><option value="other">Something else</option></select></label>
         <label id="fTypeRow">Document<select id="fType">
           <option value="passport">Passport</option><option value="visa">Visa</option><option value="id">ID card</option>
-          <option value="licence">Driving licence</option><option value="permit">Work permit</option><option value="">Other</option></select></label>
+          <option value="licence">Driving licence</option><option value="permit">Work permit</option><option value="report90">90-day report</option><option value="">Other</option></select></label>
       </div>
       <label class="field">Name<input id="fName" class="text-in" maxlength="80" autocomplete="off" required>
         <small>A short name such as "Passport" or "Car insurance". Names can always be read on this device, so don't put numbers in them.</small><span class="err" id="eName"></span></label>
       <label class="field"><span>Whose is it? <i>optional</i></span><input id="fPerson" class="text-in" maxlength="60" autocomplete="off" placeholder="Me"></label>
       <div class="field">
-        <label for="fExpires">Expires</label>
+        <label for="fExpires" id="fExpiresLbl">Expires</label>
         <div class="date-row"><input id="fExpires" type="date" class="text-in" min="1900-01-01" max="2200-12-31"><button type="button" class="btn small" id="btnFromPhoto">From a photo</button><input type="file" accept="image/*" id="fileRead" hidden></div>
         <label class="check"><input type="checkbox" id="fLifelong"><span>Never expires</span></label>
         <span class="err" id="eExpires"></span>
@@ -89,7 +90,7 @@
         <summary>More: issue date, repeats, reminders, number, note</summary>
         <label class="field"><span>Issued <i>optional</i></span><input id="fIssued" type="date" class="text-in" min="1900-01-01" max="2200-12-31"><span class="err" id="eIssued"></span></label>
         <label class="field" id="fRepeatRow">Repeats<select id="fRepeat">
-          <option value="">Doesn't repeat</option><option value="1:months">Every month</option><option value="3:months">Every 3 months</option>
+          <option value="">Doesn't repeat</option><option value="90:days">Every 90 days</option><option value="1:months">Every month</option><option value="3:months">Every 3 months</option>
           <option value="6:months">Every 6 months</option><option value="1:years">Every year</option><option value="2:years">Every 2 years</option>
           <option value="3:years">Every 3 years</option><option value="5:years">Every 5 years</option><option value="10:years">Every 10 years</option></select>
           <small>For things renewed on a schedule: "Renewed" then suggests the next date.</small></label>
@@ -151,7 +152,7 @@
   <section id="scrRenew" class="screen" hidden>
     <div class="intro"><h1>Renewed</h1><p id="renewMsg"></p></div>
     <div class="card form">
-      <label class="field">New expiry date<input id="rExpires" type="date" class="text-in" min="1900-01-01" max="2200-12-31"><span class="err" id="eRenew"></span></label>
+      <label class="field"><span id="rLbl">New expiry date</span><input id="rExpires" type="date" class="text-in" min="1900-01-01" max="2200-12-31"><span class="err" id="eRenew"></span></label>
       <p class="dev-meta" style="margin:0">The old date is kept in the card's history. To add a photo of the new one, use Edit afterwards.</p>
       <div class="acts-row edit-acts"><button class="btn" id="btnRenewCancel">Cancel</button><button class="btn primary" id="btnRenewSave">Save</button></div>
     </div>
@@ -172,6 +173,13 @@
       <p class="dev-meta" style="margin:0">{{APP_NAME}} uses this when it reads dates from photos, and to show dates. When a date could be read either way, it asks.</p>
     </fieldset>
     <div class="card">
+      <h2 style="margin:0;font-size:17px">Backup</h2>
+      <p class="dev-meta" style="margin:0">A backup file holds everything: your cards, their photos, numbers and notes, and these settings. Keep it somewhere safe. On a new phone, install {{APP_NAME}} and choose "Restore from a backup".</p>
+      <p class="warn-note" id="backupPlain">Not encrypted yet: anyone who has the file can see your numbers, notes and photos. A passphrase that encrypts backups comes in a later test build.</p>
+      <p class="dev-meta" id="lastBackup" style="margin:0" hidden></p>
+      <div class="acts-row"><button class="btn" id="btnBackup">Save a backup</button><button class="btn" id="btnRestore">Restore from a backup</button><input type="file" id="fileRestore" hidden></div>
+    </div>
+    <div class="card">
       <h2 style="margin:0;font-size:17px">Export the dates</h2>
       <p class="dev-meta" style="margin:0">A spreadsheet file (CSV) with one row per card: name, whose it is, kind, the dates, days left and reminder days. It never holds numbers, notes or photos, so it is safe to keep or send; those stay in {{APP_NAME}}.</p>
       <div class="acts-row"><button class="btn" id="btnCsv">Save as a spreadsheet (CSV)</button></div>
@@ -183,7 +191,7 @@
   <section id="scrAbout" class="screen" hidden>
     <div class="intro"><h1>About and help</h1></div>
     <div class="links">
-      <button class="row-btn" id="btnSettings"><span>Settings<small>How dates are written; export the dates</small></span><span class="chev">›</span></button>
+      <button class="row-btn" id="btnSettings"><span>Settings<small>How dates are written; backup and restore; export the dates</small></span><span class="chev">›</span></button>
       <button class="row-btn" id="btnHelp"><span>User manual<small>Adding papers, reminders, privacy and backups</small></span><span class="chev">›</span></button>
       <button class="row-btn" id="btnLicences"><span>Licences<small>The components built into {{APP_NAME}} and their licences</small></span><span class="chev">›</span></button>
     </div>

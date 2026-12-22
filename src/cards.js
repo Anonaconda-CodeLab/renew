@@ -11,7 +11,8 @@
      kind      'document' | 'insurance' | 'vehicle' | 'renewal' | 'other'
      type      for documents: 'passport' | 'visa' | 'id' | 'licence' | 'permit' | '' (other)
      issued, expires   'YYYY-MM-DD' or null; lifelong: true for papers that never expire (then expires is null)
-     repeat    null, or { every: 1…120, unit: 'months' | 'years' } (a subscription or a yearly tax)
+     repeat    null, or { every: 1…120, unit: 'months' | 'years' } (a subscription or a yearly tax), or
+              { every: 1…366, unit: 'days' } (0.1.3: Thailand's 90-day report)
      reminders [{ n, unit: 'days' | 'months' }…] before the expiry; default 60, 30, 14, 7, 2 and 1 day, and passports
                9 months as well (many countries want 6 months' validity left; owner's decision, 12 Dec 2026)
      history   [{ expires, renewed }…] earlier expiry dates, newest last
@@ -20,7 +21,8 @@
 const RenewCards = (() => {
   'use strict';
   const KINDS = ['document', 'insurance', 'vehicle', 'renewal', 'other'];
-  const TYPES = ['passport', 'visa', 'id', 'licence', 'permit', ''];
+  // report90 (0.1.3, owner's request): the 90-day report foreigners in Thailand make to immigration; due every 90 days
+  const TYPES = ['passport', 'visa', 'id', 'licence', 'permit', 'report90', ''];
   const DEFAULT_DAYS = [60, 30, 14, 7, 2, 1];
   const LIMITS = { name: 80, person: 60, number: 60, note: 2000, photos: 12, reminders: 12, history: 50 };
 
@@ -50,6 +52,7 @@ const RenewCards = (() => {
   const text = (v, max) => typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim().slice(0, max) : '';
   function defaultReminders(type) {
     const r = DEFAULT_DAYS.map(n => ({ n, unit: 'days' }));
+    if (type === 'report90') return [15, 7, 2, 1].map(n => ({ n, unit: 'days' }));   // the window opens 15 days before
     return type === 'passport' ? [{ n: 9, unit: 'months' }].concat(r) : r;
   }
   function cleanReminders(list, type) {
@@ -79,7 +82,7 @@ const RenewCards = (() => {
     if (i.issued != null && i.issued !== '' && !issued) problems.push('issued');
     if (issued && expires && expires <= issued) problems.push('expires-before-issued');
     let repeat = null;
-    if (i.repeat && ['months', 'years'].includes(i.repeat.unit) && Number.isInteger(i.repeat.every) && i.repeat.every >= 1 && i.repeat.every <= 120) repeat = { every: i.repeat.every, unit: i.repeat.unit };
+    if (i.repeat && ['days', 'months', 'years'].includes(i.repeat.unit) && Number.isInteger(i.repeat.every) && i.repeat.every >= 1 && i.repeat.every <= (i.repeat.unit === 'days' ? 366 : 120)) repeat = { every: i.repeat.every, unit: i.repeat.unit };
     const stamp = today(now);
     const card = {
       v: 1, id: typeof i.id === 'string' && /^[0-9a-f]{24}$/.test(i.id) ? i.id : id(), kind, type, name,
@@ -129,8 +132,9 @@ const RenewCards = (() => {
   function nextByRepeat(card, day) {
     if (!card.repeat || !isDay(card.expires)) return null;
     const step = card.repeat.unit === 'years' ? 12 * card.repeat.every : card.repeat.every;
-    let next = addMonths(card.expires, step), k = 1;
-    while (day && next <= day && k < 1000) { k++; next = addMonths(card.expires, step * k); }
+    const at = k => card.repeat.unit === 'days' ? addDays(card.expires, step * k) : addMonths(card.expires, step * k);
+    let next = at(1), k = 1;
+    while (day && next <= day && k < 5000) { k++; next = at(k); }
     return next;
   }
   // "Renewed": the new expiry date; the old one goes into the card's history

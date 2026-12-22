@@ -140,7 +140,8 @@ test('cross-checks: a misread year beside its Buddhist-era twin, or before the i
   assert.equal(ok.ambiguous, false); assert.equal(ok.doubts, undefined);
   // an expiry before the issue date, with nothing else to offer, is still flagged
   const before = find('Date of issue 01/02/2025\nDate of expiry 01/02/2015').expiry;
-  assert.deepEqual(before.doubts, ['before-issue', 'past']);
+  // (0.1.3: plus the year one digit away that fits, 2035, offered first)
+  assert.deepEqual(before.doubts, ['before-issue', 'digit']); assert.deepEqual(before.options, ['2035-02-01', '2035-01-02', '2015-02-01', '2015-01-02'], 'both day/month readings');
 });
 
 test('Thai and English twins under one label: a garbled Thai month is not a date; twins that disagree raise a doubt', () => {
@@ -234,4 +235,20 @@ test('0.1.2: a passport date read from the machine-readable lines is marked wher
   // without the printed date, the machine-readable line stays marked
   const y = find({ words: words.filter(w => w.line !== 1) }).expiry;
   assert.equal(y.printed, undefined); assert.equal(y.box.y, 180);
+});
+
+test('0.1.3: a year misread by one digit, so the expiry comes before the issue date: the repaired year is offered first', () => {
+  // the owner's Thai driving licence (22 Dec 2026): 2028 read as 2018. Made-up day and month.
+  const x = find('Issue Date 9 February 2023 Expiry Date 12 March 2018').expiry;
+  assert.deepEqual(x.options, ['2028-03-12', '2018-03-12']);
+  assert.ok(x.doubts.includes('before-issue') && x.doubts.includes('digit')); assert.ok(!x.doubts.includes('past'));
+  // only repairs within 10 years of the issue date: 2013 -> 2023 (after 9 Feb 2023), not 2033
+  assert.deepEqual(find('Issue Date 9 February 2023 Expiry Date 12 March 2013').expiry.options, ['2023-03-12', '2013-03-12']);
+  // a right expiry is left alone
+  assert.equal(find('Issue Date 9 February 2023 Expiry Date 12 March 2028').expiry.doubts, undefined);
+});
+
+test('0.1.3: the next date on a 90-day report receipt', () => {
+  assert.equal(find('Date of entry 01/10/2026\nNext date of notification 18/03/2027').expiry.date, '2027-03-18');
+  assert.equal(find('กำหนดวันมารายงานตัวครั้งต่อไป 18/03/2570').expiry.date, '2027-03-18');
 });

@@ -165,7 +165,7 @@ const RenewDates = (() => {
 
   // ---------- labels ----------
   const LABELS = {
-    expiry: /date\s*of\s*expir[a-z]*|expir[a-z]*\s*date|expir(?:y|es?|ation)|(?<![a-z])exp\.?(?![a-z])|valid\s*(?:until|till|thr[uy]|through|to)|good\s*thr[uy]|renew(?:al)?\s*(?:date|by|due)|due\s*date|due\s*(?:on|by)|date\s*d['’]\s*expiration|valable\s*jusqu|(?<![a-z])until(?![a-z])|(?<![a-z])jusqu|หมด\s*อายุ|ใช้\s*ได้\s*(?:จน\s*)?ถึง|สิ้น\s*อายุ|วัน\s*สิ้นสุด|ครบ\s*กำหนด/i,
+    expiry: /date\s*of\s*expir[a-z]*|expir[a-z]*\s*date|expir(?:y|es?|ation)|(?<![a-z])exp\.?(?![a-z])|valid\s*(?:until|till|thr[uy]|through|to)|good\s*thr[uy]|renew(?:al)?\s*(?:date|by|due)|due\s*date|due\s*(?:on|by)|date\s*d['’]\s*expiration|valable\s*jusqu|(?<![a-z])until(?![a-z])|(?<![a-z])jusqu|หมด\s*อายุ|ใช้\s*ได้\s*(?:จน\s*)?ถึง|สิ้น\s*อายุ|วัน\s*สิ้นสุด|ครบ\s*กำหนด|next\s*(?:date\s*(?:of|for)\s*)?(?:report|notification)|date\s*of\s*next\s*(?:report|notification)|ครั้ง\s*ต่อ\s*ไป/i,
     issue: /date\s*of\s*issue|issue\s*date|date\s*issued|issued(?:\s*on)?|date\s*de\s*d[ée]livrance|วัน\s*ออก\s*บัตร|วัน\s*ที่\s*ออก|ออก\s*ให้\s*เมื่อ|วัน\s*อนุญาต/i,
     birth: /date\s*of\s*birth|birth|(?<![a-z])dob(?![a-z])|born|date\s*de\s*naissance|เกิด\s*วัน\s*ที่|วัน\s*เกิด/i,
     period: /period|cover(?:ed|age)?|insured|policy|(?<![a-z])from(?![a-z])|ระยะ\s*เวลา|คุ้ม\s*ครอง|ตั้ง\s*แต่/i,
@@ -313,6 +313,21 @@ const RenewDates = (() => {
       }
       for (const t of twins) if (!t.options.some(o => options.includes(o))) { options.push(...t.options); doubts.push('twins-differ'); }
       if (issued && options[0] <= issued) doubts.push('before-issue');
+      // (0.1.3) when every reading comes before the issue date, one digit of the year was probably misread: the years
+      // one digit away that put the expiry after the issue date and at most 10 years later are offered too (owner's
+      // Thai driving licence, 22 Dec 2026: 2028 read as 2018). Asked, never confident (before-issue stays).
+      if (issued && options.every(o => o <= issued)) {
+        const top = `${+issued.slice(0, 4) + 10}${issued.slice(4)}`;
+        for (const o of options.slice()) {
+          const y = o.slice(0, 4);
+          for (let i = 0; i < 4; i++) for (let d = 0; d <= 9; d++) {
+            const y2 = y.slice(0, i) + d + y.slice(i + 1), alt = y2 + o.slice(4);
+            if (y2 !== y && alt > issued && alt <= top && realDate(+y2, +o.slice(5, 7), +o.slice(8, 10)) && !options.includes(alt)) {
+              options.push(alt); doubts.push('digit');
+            }
+          }
+        }
+      }
       if (doubts.length) {
         const passes = o => (!issued || o > issued) && o >= longAgo;
         options = [...new Set(options)].sort((a, b) => passes(b) - passes(a));

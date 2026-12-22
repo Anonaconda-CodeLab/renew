@@ -15,6 +15,7 @@
   const MAX_BYTES = 60 * 1024 * 1024;   // same limit as native.js
   const READ_SIDE = 3000, KEEP_SIDE = 2000;   // longest side in pixels: for reading the text, and the photo kept
   const ocrOk = FlatbedOcr.supported();
+  const APP_NAME_TXT = '{{APP_NAME}}';
   let store = null, order = 'dmy', seq = 0;
 
   // ---------- small helpers ----------
@@ -28,19 +29,20 @@
   }
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   // "in 45 days", "in 4 months", "in 2 years and 3 months", "expired 12 days ago"
-  function until(days, expires) {
+  function until(days, expires, due) {   // due: a 90-day report ("Due in 12 days")
     if (days == null) return '';
-    if (days === 0) return 'Expires today';
-    if (days === 1) return 'Expires tomorrow';
-    if (days < 0) return `Expired ${-days === 1 ? 'yesterday' : plural(-days, 'day') + ' ago'}`;
-    if (days <= 60) return `Expires in ${plural(days, 'day')}`;
+    const V = due ? 'Due' : 'Expires';
+    if (days === 0) return `${V} today`;
+    if (days === 1) return `${V} tomorrow`;
+    if (days < 0) return due ? `Overdue by ${plural(-days, 'day')}` : `Expired ${-days === 1 ? 'yesterday' : plural(-days, 'day') + ' ago'}`;
+    if (days <= 60) return `${V} in ${plural(days, 'day')}`;
     let months = 0;
     while (K.addMonths(today(), months + 1) <= expires) months++;
     const y = Math.floor(months / 12), m = months % 12;
-    return 'Expires in ' + (y ? plural(y, 'year') + (m ? ` and ${plural(m, 'month')}` : '') : plural(m, 'month'));
+    return `${V} in ` + (y ? plural(y, 'year') + (m ? ` and ${plural(m, 'month')}` : '') : plural(m, 'month'));
   }
   const KIND_NAMES = { document: 'Document', insurance: 'Insurance', vehicle: 'Vehicle', renewal: 'Renewal', other: 'Other' };
-  const TYPE_NAMES = { passport: 'Passport', visa: 'Visa', id: 'ID card', licence: 'Driving licence', permit: 'Work permit' };
+  const TYPE_NAMES = { passport: 'Passport', visa: 'Visa', id: 'ID card', licence: 'Driving licence', permit: 'Work permit', report90: '90-day report' };
   const kindName = c => c.kind === 'document' && TYPE_NAMES[c.type] ? TYPE_NAMES[c.type] : KIND_NAMES[c.kind] || 'Other';
   const remText = r => r.unit === 'months' ? plural(r.n, 'month') : plural(r.n, 'day');
   const remDays = r => r.unit === 'months' ? r.n * 30.5 : r.n;
@@ -165,7 +167,9 @@
     if (!b) return;
     const kind = b.dataset.kind, type = b.dataset.type || '';
     const name = type ? TYPE_NAMES[type] : kind === 'other' ? '' : KIND_NAMES[kind];
-    startEdit({ kind, type, name, reminders: K.defaultReminders(kind === 'document' ? type : '') }, true);
+    // a 90-day report is due again every 90 days (Renewed then suggests the next date)
+    const repeat = type === 'report90' ? { every: 90, unit: 'days' } : null;
+    startEdit({ kind, type, name, repeat, reminders: K.defaultReminders(kind === 'document' ? type : '') }, true);
     swap('scrEdit');
     const files = pending; pending = [];
     if (files.length) addPhotos(files); else $('fName').focus();
@@ -201,6 +205,7 @@
   }
   function syncForm() {
     const doc = $('fKind').value === 'document', life = $('fLifelong').checked;
+    $('fExpiresLbl').textContent = doc && $('fType').value === 'report90' ? 'Due' : 'Expires';
     $('fTypeRow').hidden = !doc;
     $('fExpires').disabled = life;
     $('fRemRow').hidden = life;
@@ -427,7 +432,7 @@
         title = 'Which date is it?';
         msg = doubts.includes('year') || doubts.includes('twins-differ')
           ? 'The dates printed on this card don\'t agree with each other (one of them was probably misread). Pick the one that matches the paper.'
-          : doubts.includes('before-issue') ? 'The date read comes before the issue date, so it was probably misread. Pick the one that matches the paper.'
+          : doubts.includes('before-issue') ? 'The date read comes before the issue date, so a digit was probably misread. Pick the one that matches the paper.'
           : doubts.includes('past') ? 'This date can be read two ways, and it has already passed. Pick the one that matches the paper, or type it yourself.'
           : 'This date can be read with the day first or the month first. Pick the one that matches the paper.';
         legend = 'The expiry date is';
@@ -442,6 +447,11 @@
       msg = choices.length ? 'These dates are on the page. If one is the expiry date, pick it; or type it yourself.' : 'Try a sharper photo with the paper filling most of it, adjust the page, or type the date yourself.';
       legend = 'Dates on the page';
     }
+    // (0.1.3) the paper's edges weren't found and the reading isn't certain: cropping to the paper helps a lot (owner's
+    // licence, 22 Dec 2026: unreadable on the whole photo, read after placing the corners)
+    const cropHint = ocrOk && !p.found && !rd.choice;
+    if (cropHint) msg += ' Renew couldn\'t find the edges of the paper, so it read the whole photo. Tap "Adjust the page" and drag the corners onto the paper: it reads much better. Next time, hold the phone sideways for a card so it fills the photo, on a darker surface.';
+    $('btnReadCorners').classList.toggle('primary', cropHint);
     $('readTitle').textContent = title;
     $('readMsg').textContent = msg;
     $('readDetails').hidden = !p.report; $('readReport').textContent = p.report || '';
@@ -578,12 +588,13 @@
     $('dName').textContent = c.name;
     $('dKind').textContent = [kindName(c), c.person].filter(Boolean).join(' · ');
     const chip = $('dChip'); chip.className = 'chip ' + CHIP[g]; chip.lastChild.textContent = GROUPS.find(x => x[0] === g)[1];
-    $('dCount').textContent = g === 'lifelong' ? 'Never expires' : g === 'nodate' ? 'No expiry date yet: use Edit to add it.' : until(left, c.expires);
+    $('dCount').textContent = g === 'lifelong' ? 'Never expires' : g === 'nodate' ? 'No expiry date yet: use Edit to add it.' : until(left, c.expires, c.type === 'report90');
     $('dCount').className = 'countdown ' + g;
     const facts = [];
-    if (c.expires) facts.push(['Expires', fmt(c.expires)]);
+    if (c.expires) facts.push([c.type === 'report90' ? 'Due' : 'Expires', fmt(c.expires)]);
     if (c.issued) facts.push(['Issued', fmt(c.issued)]);
     if (c.repeat) facts.push(['Repeats', `Every ${c.repeat.every === 1 ? c.repeat.unit.slice(0, -1) : plural(c.repeat.every, c.repeat.unit.slice(0, -1))}`]);
+    if (c.type === 'report90') facts.push(['Note', 'You can report from 15 days before the due date to 7 days after. Your receipt shows the next date.']);
     const next = K.nextReminder(c, day);
     if (c.expires && !c.lifelong) facts.push(['Reminders', c.reminders.length ? c.reminders.map(remText).join(', ') + ' before' + (next ? ` (next: ${fmt(next)})` : '') : 'None']);
     if (c.history.length) facts.push(['Earlier expiry dates', c.history.slice().reverse().map(h => fmt(h.expires)).join(', ')]);
@@ -629,7 +640,10 @@
     $('rExpires').value = K.nextByRepeat(c, today()) || '';
     $('rExpires').min = c.expires ? K.addDays(c.expires, 1) : '1900-01-01';
     $('eRenew').textContent = '';
-    $('renewMsg').textContent = c.expires ? `It expired, or expires, on ${fmt(c.expires)}. When does the new one expire?` : 'When does the new one expire?';
+    $('rLbl').textContent = c.type === 'report90' ? 'Next report due' : 'New expiry date';
+    $('renewMsg').textContent = c.type === 'report90'
+      ? `This report was due on ${fmt(c.expires)}. When is the next one due? Your receipt shows the date; ${APP_NAME_TXT} suggests 90 days later.`
+      : c.expires ? `It expired, or expires, on ${fmt(c.expires)}. When does the new one expire?` : 'When does the new one expire?';
     go('scrRenew');
     $('rExpires').focus();
   };
@@ -670,16 +684,69 @@
     try { await store.setSetting('order', order); } catch (e) { failed('Could not save the setting', e); }
   });
 
+  // ---------- backup and restore (src/store.js) ----------
+  // A backup is "RENEW-BACKUP 1" + JSON with every card, photo, number, note and setting; with a passphrase (step 6)
+  // it is encrypted as a whole. Restoring reads and checks the whole file first and only then replaces everything at
+  // once, so a damaged or wrong file changes nothing. The Android app reads files up to 60 MB (native.js).
+  const BACKUP_MAX_APP = 60 * 1024 * 1024;
+  async function saveBytes(name, bytes, mime) {   // Android's "save as" screen, or the browser's download
+    if (NATIVE) return (await RenewNative.saveFile(name, bytes, mime)).saved;
+    const url = URL.createObjectURL(new Blob([bytes], { type: mime })), a = el('a');
+    a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    return true;
+  }
+  async function showLastBackup() {
+    const d = await store.setting('lastBackup').catch(() => null);
+    $('lastBackup').hidden = !K.isDay(d); if (K.isDay(d)) $('lastBackup').textContent = `Last backup saved: ${fmt(d)}.`;
+  }
+  $('btnSettings').addEventListener('click', () => { showLastBackup(); });
+  $('btnBackup').onclick = async () => {
+    try {
+      if (!(await store.cards()).length) { toast('There are no cards to back up yet.'); return; }
+      const bytes = await store.backup(new Date());
+      if (!(await saveBytes(`renew-backup-${today()}.renew`, bytes, 'application/octet-stream'))) return;
+      await store.setSetting('lastBackup', today()); showLastBackup();
+      toast(bytes.length > BACKUP_MAX_APP ? 'Saved, but it is over 60 MB: the app can\'t restore a file that large yet (the browser version can).' : 'Backup saved. Keep it somewhere safe: it isn\'t encrypted yet.', 7000);
+    } catch (e) { failed('Could not save the backup', e); }
+  };
+  $('btnRestore').onclick = async () => {
+    if (!NATIVE) { $('fileRestore').click(); return; }
+    try {
+      const got = await RenewNative.pickFiles('any');
+      if (!got.length) return;
+      if (!got[0].bytes) { toast('That file is too large for the app to open (over 60 MB).'); return; }
+      restoreFrom(got[0].bytes);
+    } catch (e) { failed('Could not open the file', e); }
+  };
+  $('fileRestore').onchange = async e => {
+    const f = e.target.files && e.target.files[0]; e.target.value = '';
+    if (f) restoreFrom(new Uint8Array(await f.arrayBuffer()));
+  };
+  async function restoreFrom(bytes) {
+    const info = RenewStore.describe(bytes);
+    const d = await info;
+    if (!d) { toast('That isn\'t a Renew backup.', 6000); return; }
+    if (d.sealed) { toast('This backup is locked with a passphrase. Restoring those comes with the passphrase, in a later test build.', 8000); return; }
+    const have = (await store.cards()).length;
+    const what = `${plural(d.cards || 0, 'card')}` + (d.made ? ` from the backup made on ${fmt(d.made)}` : '');
+    if (!(await ask(`Restore ${what}? ` + (have ? `This replaces the ${plural(have, 'card')} on this phone.` : ''), 'Restore'))) return;
+    try {
+      const r = await store.restore(bytes);
+      const saved = await store.setting('order').catch(() => null);
+      if (saved === 'dmy' || saved === 'mdy') { order = saved; for (const x of document.querySelectorAll('input[name="order"]')) x.checked = x.value === order; }
+      toast(`Restored ${plural(r.cards, 'card')}.`);
+      home();
+    } catch (e) { failed('Nothing was changed. The backup could not be restored', e); }
+  }
+
   // the dates as a spreadsheet (src/export.js): Android's "save as" screen, or the browser's download
   $('btnCsv').onclick = async () => {
     try {
       const cards = await store.cards();
       if (!cards.length) { toast('There are no cards to export yet.'); return; }
       const name = RenewExport.fileName(today()), bytes = new TextEncoder().encode(RenewExport.csv(cards, today()));
-      if (NATIVE) { const r = await RenewNative.saveFile(name, bytes, 'text/csv'); if (r.saved) toast('Saved.'); return; }
-      const url = URL.createObjectURL(new Blob([bytes], { type: 'text/csv' })), a = el('a');
-      a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      if (await saveBytes(name, bytes, 'text/csv') && NATIVE) toast('Saved.');
     } catch (e) { failed('Could not save the file', e); }
   };
 
