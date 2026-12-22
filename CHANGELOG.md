@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.0
+Step 5, the reminders. Renew is now Android-only (owner's decision, 22 Dec 2026): reminders can't work in a browser.
+- A daily check, at 9:00 by default (Settings → Reminders, changeable): when a reminder day has come for any card, one
+  notification, "Renew: 2 reminders", with no names, on the lock screen too; tap to open Renew. A card reminds on each
+  of its reminder days and on its expiry day; a check missed while the phone was off is made up the next time (one
+  notice a card). Inexact (no exact-alarm permission); set again after a restart, an update or a change of time.
+  The page sends Android only the days and card numbers (`RenewCards.schedule`), never names.
+- New permissions: **Notifications** (asked the first time a card with reminders is saved, on Android 13 and later)
+  and **run at start-up** (to set the check again after a restart).
+- Settings: the check's time, "Allow notifications" when they're off, "Send a test reminder".
+- **Add to calendar** on a card's page and **Add all cards to a calendar** in Settings (`src/ics.js`): an .ics file with
+  each card's expiry date and an alarm on each reminder day, through Android's share menu (Proton Calendar and other
+  calendar apps). Names and dates only. "Renewed…" says to add the card again to update the calendar.
+- Removed: the LINE banner (only for LINE's built-in browser); Turn in the photo viewer (Renew turns photos itself).
+  Turn on the reading screen now turns the picture at once, and the new reading follows.
+
 ## 0.1.6
 - Removed 0.1.5's second reading "without brightening": the page worker makes the same greyscale picture for reading
   whatever the look, so it read the very same picture again and only cost time (the owner's reading details showed

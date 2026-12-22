@@ -1,6 +1,6 @@
 # Renew user manual
 
-> This manual grows with the app. Test build: reminders, the passphrase and backups are still being built.
+> This manual grows with the app. Test build: the passphrase is still being built.
 
 ## What Renew is for
 
@@ -72,6 +72,25 @@ dates, reminders and photos.
 
 Open the card and tap **Renewed…**, then enter the new expiry date. For a card that repeats, Renew suggests the next
 date. The old date is kept in the card's history. To add a photo of the new paper, tap **Edit**.
+
+## Reminders
+
+Once a day, at 9:00 unless you change it in **Settings**, Renew checks your cards. When a reminder day has come for
+one or more of them, it shows one notification: "Renew: 1 reminder" (or 2, 3…). It never shows a card's name, not
+even on the lock screen; tap it to open Renew and see what's due. A card reminds you on each of its reminder days and
+on the day it expires. If your phone was off on a reminder day, the reminder comes the next time the phone is on and
+the check runs.
+
+The first time you save a card with reminders, Android may ask whether Renew may show notifications: choose
+**Allow**. If you chose otherwise, **Settings** shows a button to allow them, and **Send a test reminder** shows what a
+reminder looks like. The check's time is approximate: Android may run it a little later to save battery.
+
+## Add to a calendar
+
+**Add to calendar** on a card's page, or **Add all cards to a calendar** in **Settings**, makes a calendar file with
+the expiry dates and an alarm on each reminder day, and opens Android's share menu: choose Proton Calendar or another
+calendar app. Only names and dates go into it. The calendar's copy doesn't change by itself: after **Renewed…**, add
+the card again to update it. Most calendars other than Proton keep their events on Google's or Apple's servers.
 
 ## Settings
 

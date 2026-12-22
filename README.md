@@ -22,7 +22,7 @@ the text-recognition engine. The typefaces, the engine and its language files ar
 - `tests/origins.test.mjs` checks every copied and third-party file against `tests/origins.json` (and `NOTICE.md`);
   changes to shared code are made in the app it comes from first, then copied here.
 - Adapted from Flatbed: `build.mjs`, `src/native.js` (the Android app's camera, file picker, saving, sharing and
-  Share → Renew), `src/line.js` (the banner in LINE's built-in browser), `src/style.css` and the Android project.
+  Share → Renew), `src/style.css` and the Android project. (Renew is Android-only, so it has no LINE banner.)
 - `src/dates.js`: the date finder. Reads the expiry date from the recognised text of a photo: machine-readable
   lines (every ICAO layout, check digits verified; only the expiry and the kind of document come out) and labelled
   dates in English, Thai and passport French (Buddhist-era years, Thai digits, periods, card dates). A date that could
@@ -37,7 +37,8 @@ the text-recognition engine. The typefaces, the engine and its language files ar
 - `src/store.js`: keeping cards on the device (IndexedDB), readable names and dates, sealed private parts, backup and
   restore in one file. `python3 tools/check-store-browser.py` checks it on a real browser database in Chrome.
 - `src/app.js`, `src/body.html`: the page.
-- `mobile/`: the Android app ([Capacitor](https://capacitorjs.com)), no internet permission and no camera permission
+- `mobile/`: the Android app ([Capacitor](https://capacitorjs.com)): no internet permission and no camera permission;
+  only Notifications and run at start-up, for the reminders
   (photos are taken by the phone's own camera app). See `mobile/README.md`.
 
 ## Develop

@@ -66,14 +66,23 @@ test('workflows: every action is pinned to a full commit (a moved tag cannot cha
   }
 });
 
-test('Android: no internet, no permissions at all yet, nothing exported but the launcher; no app backup', () => {
+test('Android: no internet; only the reminders\' two permissions; nothing exported but the launcher and the restart receiver; no app backup', () => {
   const m = r('mobile/android/app/src/main/AndroidManifest.xml');
   assert.match(m, /android\.permission\.INTERNET" tools:node="remove"/);
   assert.match(m, /android\.permission\.ACCESS_NETWORK_STATE" tools:node="remove"/);
-  assert.ok(!/<uses-permission(?![^>]*tools:node="remove")/.test(m), 'no permission is asked for (reminders add Notifications later)');
+  // (0.2.0) the reminders: showing the notification, and setting the daily check again after a restart. Nothing else.
+  assert.deepEqual([...m.matchAll(/<uses-permission android:name="([^"]+)"(?![^>]*tools:node="remove")/g)].map(x => x[1]),
+    ['android.permission.POST_NOTIFICATIONS', 'android.permission.RECEIVE_BOOT_COMPLETED']);
+  assert.ok(!/SCHEDULE_EXACT_ALARM|USE_EXACT_ALARM|WAKE_LOCK|FOREGROUND_SERVICE/.test(m), 'inexact alarms only');
   assert.ok(!/android\.permission\.CAMERA/.test(m), 'no camera permission: the camera app takes the photo');
   assert.match(m, /<intent><action android:name="android\.media\.action\.IMAGE_CAPTURE" \/><\/intent>/, 'can find the camera app');
-  assert.equal((m.match(/android:exported="true"/g) || []).length, 1);
+  assert.equal((m.match(/android:exported="true"/g) || []).length, 2, 'the launcher and the restart receiver');
+  const boot = /<receiver android:name="\.RenewBootReceiver" android:exported="true">([\s\S]*?)<\/receiver>/.exec(m);
+  assert.ok(boot, 'the restart receiver');
+  assert.deepEqual([...boot[1].matchAll(/<action android:name="([^"]+)"/g)].map(x => x[1]),
+    ['android.intent.action.BOOT_COMPLETED', 'android.intent.action.MY_PACKAGE_REPLACED', 'android.intent.action.TIME_SET', 'android.intent.action.TIMEZONE_CHANGED'],
+    'only broadcasts that only the system can send');
+  assert.match(m, /<receiver android:name="\.RenewCheckReceiver" android:exported="false" \/>/);
   assert.match(m, /android:allowBackup="false"/);
   const paths = r('mobile/android/app/src/main/res/xml/file_paths.xml');
   assert.deepEqual([...paths.matchAll(/<(\w+-path) [^>]*path="([^"]*)"/g)].map(x => x[1] + ' ' + x[2]), ['cache-path share/', 'cache-path camera/']);
@@ -90,7 +99,7 @@ test('Android: writeChunk writes only to the place the save screen returned; sha
   assert.match(j, /SCHEME_CONTENT\.equals\(u\.getScheme\(\)\)\s*&& !\(getContext\(\)\.getPackageName\(\) \+ "\.fileprovider"\)\.equals\(u\.getAuthority\(\)\)/);
   assert.match(j, /deleteTree\(cameraDir\(\)\);   \/\/ a photo taken for a card is not kept here/, 'camera photos are deleted once read');
   assert.match(j, /u\.startsWith\("https:\/\/"\) \|\| u\.startsWith\("mailto:"\)/, 'links: https and mailto only');
-  assert.match(j, /@CapacitorPlugin\(name = "Renew"\)/);
+  assert.match(j, /@CapacitorPlugin\(name = "Renew", permissions = \{\s*@Permission\(strings = \{ Manifest\.permission\.POST_NOTIFICATIONS \}, alias = "notifications"\)\s*\}\)/);
   assert.match(r('src/native.js'), /nativeCall\('Renew', 'takePhoto'\)/);
   assert.ok(!/flatbed/i.test(j.replace(/Adapted from Flatbed's FlatbedPlugin\.java/, '')), 'no Flatbed names left');
 });
@@ -129,4 +138,15 @@ test('test builds: a separate app with the public test key; release builds never
   assert.match(r('.github/workflows/android-debug.yml'), /com\.anonacondacodelab\.renew\.test/);
   assert.match(r('.gitignore'), /^\*\.keystore$[\s\S]*^!mobile\/android\/test\.keystore$/m, 'only the test key is an exception');
   assert.ok(existsSync(new URL('../mobile/android/test.keystore', import.meta.url)));
+});
+
+test('0.2.0: the reminder notification shows no names, and the daily check is inexact', () => {
+  const R = r('mobile/android/app/src/main/java/com/anonacondacodelab/renew/RenewReminders.java');
+  assert.match(R, /setContentTitle\(c\.getString\(R\.string\.app_name\) \+ ": " \+ n \+ \(n == 1 \? " reminder" : " reminders"\)\)/);
+  assert.match(R, /setContentText\("Open Renew to see what's due\."\)/);
+  assert.ok(!/setStyle|BigText|addLine|InboxStyle/.test(R), 'nothing more than the count');
+  assert.match(R, /setAndAllowWhileIdle\(AlarmManager\.RTC_WAKEUP/);
+  assert.ok(!/setExact/.test(R), 'no exact alarm');
+  const B = r('mobile/android/app/src/main/java/com/anonacondacodelab/renew/RenewBootReceiver.java');
+  assert.match(B, /RenewReminders\.schedule\(context\)/); assert.ok(!/check\(/.test(B), 'a restart only sets the alarm');
 });

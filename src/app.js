@@ -414,12 +414,10 @@
         return;
       }
       for (const pid of ed.removed) await store.removePhoto(card.id, pid);
-      for (const p of ed.photos) {
-        if (!p.pid && p.bytes) p.pid = await store.addPhoto(card.id, p.bytes);
-        else if (p.pid && p.turned && p.bytes) { await store.replacePhoto(card.id, p.pid, p.bytes); p.turned = false; }
-      }
+      for (const p of ed.photos) if (!p.pid && p.bytes) p.pid = await store.addPhoto(card.id, p.bytes);
       const isNew = !ed.id;
       dropEdit();
+      syncReminders(); askNotifyOnce(card);
       if (isNew) countUse();
       toast(isNew ? 'Card added.' : 'Saved.');
       nav.length = 0; nav.push('scrHome');
@@ -464,6 +462,7 @@
   function showRead(p) {
     rd.p = p; rd.choice = null;
     readBusy(false);
+    $('readImg').classList.remove('turning');
     $('readImg').src = p.url;
     const r = p.read, opts = $('readOptions'); opts.textContent = '';
     const box = $('readBox'); box.hidden = true;
@@ -562,7 +561,13 @@
   $('btnReadSkip').onclick = () => { rd = null; pop(); $('fExpires').focus(); };
   $('btnReadCorners').onclick = () => openCorners(rd.p);
   // turn the photo a quarter to the right and read it again (the corners turn with it)
-  $('btnReadTurn').onclick = () => { if (!rd || !rd.p.blob) return; rd.p.turns = (rd.p.turns + 1) % 4; rd.p.probed = true; openReadAgain(rd.p); };
+  // (0.2.0) the picture turns on screen at once; the new reading follows behind it
+  $('btnReadTurn').onclick = () => {
+    if (!rd || !rd.p.blob) return;
+    rd.p.turns = (rd.p.turns + 1) % 4; rd.p.probed = true;
+    $('readImg').classList.add('turning');
+    openReadAgain(rd.p);
+  };
   $('btnCopyReport').onclick = async () => {
     const t = $('readReport').textContent;
     try { await navigator.clipboard.writeText(t); toast('Copied. Paste it into your message.'); }
@@ -703,7 +708,7 @@
   $('btnDelete').onclick = async () => {
     const c = (await store.cards()).find(x => x.id === shown);
     if (!c || !(await ask(`Delete "${c.name}" and its photos from this device? This can't be undone.`, 'Delete'))) return;
-    try { await store.remove(shown); shown = null; toast('Card deleted.'); home(); } catch (e) { failed('Could not delete the card', e); }
+    try { await store.remove(shown); shown = null; toast('Card deleted.'); syncReminders(); home(); } catch (e) { failed('Could not delete the card', e); }
   };
 
   // ---------- renewed ----------
@@ -728,8 +733,8 @@
       try { r = K.renew(c, v, today()); } catch (e) { $('eRenew').textContent = e.message === 'expires' ? 'That date isn\'t valid.' : e.message; return; }
       const { problems } = await store.save(r);
       if (problems.length) { $('eRenew').textContent = 'That date isn\'t valid.'; return; }
-      countUse();
-      toast(`Renewed: now expires ${fmt(v)}.`);
+      countUse(); syncReminders();
+      toast(`Renewed: now ${c.type === 'report90' ? 'due' : 'expires'} ${fmt(v)}. If you added it to a calendar, add it again to update it there.`, 7000);
       pop();
     } catch (e) { failed('Could not save', e); }
   };
@@ -742,33 +747,7 @@
     const editing = !!ed && ed.photos.includes(p);
     $('btnPhotoDelete').hidden = !editing;
     $('btnPhotoRead').hidden = !editing || !p.blob || !ocrOk || $('fLifelong').checked;
-    $('btnPhotoTurn').hidden = !editing || !(p.blob || p.bytes);
     go('scrPhoto');
-  }
-  // (0.1.6) turn a photo a quarter to the right. A photo added in this visit is drawn again from the photo as taken
-  // (with its watermark); a kept one is turned as it is, and replaced in its place when the card is saved.
-  $('btnPhotoTurn').onclick = async () => {
-    const p = viewing; if (!p || p.busy) return;
-    $('btnPhotoTurn').disabled = true;
-    try {
-      if (!p.pid) { p.turns = ((p.turns || 0) + 1) % 4; await develop(p, false); }
-      else {
-        const bytes = await turnJpeg(p.bytes || new Uint8Array(await p.blob.arrayBuffer()));
-        p.bytes = bytes; p.turned = true; p.blob = new Blob([bytes], { type: 'image/jpeg' }); p.quad = null; p.read = null; p.probed = false;
-        if (p.url) URL.revokeObjectURL(p.url);
-        p.url = URL.createObjectURL(p.blob); renderEditPhotos();
-      }
-      ed.dirty = true; $('photoImg').src = p.url;
-    } catch (e) { failed('Could not turn the photo', e); }
-    finally { $('btnPhotoTurn').disabled = false; }
-  };
-  async function turnJpeg(bytes) {
-    const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' })), c = document.createElement('canvas');
-    c.width = bmp.height; c.height = bmp.width;
-    const g = c.getContext('2d'); g.translate(c.width, 0); g.rotate(Math.PI / 2); g.drawImage(bmp, 0, 0); bmp.close && bmp.close();
-    const out = await new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('The photo could not be turned.')), 'image/jpeg', 0.9));
-    c.width = c.height = 0;
-    return (await UnmarkedClean.clean(new Uint8Array(await out.arrayBuffer()))).bytes;
   }
   $('btnPhotoRead').onclick = () => { const p = viewing; if (!p) return; viewing = null; pop(); readPhoto(p); };
   $('btnPhotoDelete').onclick = async () => {
@@ -786,6 +765,62 @@
     try { await store.setSetting('order', order); } catch (e) { failed('Could not save the setting', e); }
   });
 
+  // ---------- reminders (Android: RenewReminders.java) ----------
+  // After every change to the cards (and at start), the schedule goes to the Android side: the days on which reminders
+  // fall, with card numbers only (RenewCards.schedule). The daily check there shows "Renew: 1 reminder".
+  let remTime = 9 * 60;
+  async function syncReminders() {
+    if (!NATIVE || !store) return;
+    try { await RenewNative.setReminders(K.schedule(await store.cards(), today()), remTime); }
+    catch (e) { console.error(e); }
+  }
+  // the first time a card with reminders is saved, Android 13 and later ask whether Renew may show notifications
+  async function askNotifyOnce(card) {
+    if (!NATIVE || !card || card.lifelong || !card.expires || !card.reminders.length) return;
+    try { const st = await RenewNative.notifyStatus(); if (!st.asked) await RenewNative.requestNotify(); } catch (e) { console.error(e); }
+  }
+  async function showNotifyState() {
+    if (!NATIVE) return;
+    try { const st = await RenewNative.notifyStatus(); $('notifyOff').hidden = !!st.allowed; } catch (e) { console.error(e); }
+  }
+  const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  $('remTime').addEventListener('change', async () => {
+    const [h, m] = ($('remTime').value || '09:00').split(':').map(Number);
+    if (!(h >= 0 && h < 24 && m >= 0 && m < 60)) return;
+    remTime = h * 60 + m;
+    try { await store.setSetting('remTime', remTime); } catch (e) { failed('Could not save the setting', e); }
+    syncReminders();
+    toast(`The daily check is now at ${hhmm(remTime)}.`);
+  });
+  $('btnAllowNotify').onclick = async () => {
+    try {
+      const st = await RenewNative.requestNotify();
+      if (!st.allowed) toast('Android didn\'t allow it. Turn on notifications for Renew in the phone\'s Settings → Apps → Renew → Notifications.', 9000);
+      showNotifyState();
+    } catch (e) { failed('Could not ask', e); }
+  };
+  $('btnTestReminder').onclick = async () => {
+    try {
+      const st = await RenewNative.testReminder();
+      toast(st.allowed ? 'Sent: look in your notifications.' : 'Notifications are off for Renew, so nothing could be shown.', 6000);
+      showNotifyState();
+    } catch (e) { failed('Could not send it', e); }
+  };
+
+  // ---------- add to calendar (src/ics.js) ----------
+  // Android's share sheet (Proton Calendar and other calendar apps are offered there) or, in a browser, a download
+  async function shareIcs(cards) {
+    const text = RenewIcs.calendar(cards, new Date());
+    if (!text) { toast('There is no expiry date to add.'); return; }
+    const name = RenewIcs.fileName(cards, today()), bytes = new TextEncoder().encode(text);
+    try {
+      if (NATIVE) await RenewNative.share([{ name, bytes, mime: 'text/calendar' }]);
+      else await saveBytes(name, bytes, 'text/calendar');
+    } catch (e) { failed('Could not make the calendar file', e); }
+  }
+  $('btnIcs').onclick = async () => { const c = await store.card(shown).catch(() => null); if (c) shareIcs([c]); };
+  $('btnIcsAll').onclick = async () => shareIcs(await store.cards());
+
   // ---------- backup and restore (src/store.js) ----------
   // A backup is "RENEW-BACKUP 1" + JSON with every card, photo, number, note and setting; with a passphrase (step 6)
   // it is encrypted as a whole. Restoring reads and checks the whole file first and only then replaces everything at
@@ -802,7 +837,7 @@
     const d = await store.setting('lastBackup').catch(() => null);
     $('lastBackup').hidden = !K.isDay(d); if (K.isDay(d)) $('lastBackup').textContent = `Last backup saved: ${fmt(d)}.`;
   }
-  $('btnSettings').addEventListener('click', () => { showLastBackup(); });
+  $('btnSettings').addEventListener('click', () => { showLastBackup(); showNotifyState(); });
   $('btnBackup').onclick = async () => {
     try {
       if (!(await store.cards()).length) { toast('There are no cards to back up yet.'); return; }
@@ -837,6 +872,9 @@
       const r = await store.restore(bytes);
       const saved = await store.setting('order').catch(() => null);
       if (saved === 'dmy' || saved === 'mdy') { order = saved; for (const x of document.querySelectorAll('input[name="order"]')) x.checked = x.value === order; }
+      const rt = await store.setting('remTime').catch(() => null);
+      if (Number.isInteger(rt)) { remTime = rt; $('remTime').value = hhmm(rt); }
+      syncReminders();
       toast(`Restored ${plural(r.cards, 'card')}.`);
       home();
     } catch (e) { failed('Nothing was changed. The backup could not be restored', e); }
@@ -903,6 +941,10 @@
     const saved = await store.setting('order').catch(() => null);
     order = saved === 'mdy' || saved === 'dmy' ? saved : /^en-US\b/i.test(navigator.language || '') ? 'mdy' : 'dmy';
     for (const r of document.querySelectorAll('input[name="order"]')) r.checked = r.value === order;
+    const rt = await store.setting('remTime').catch(() => null);
+    if (Number.isInteger(rt) && rt >= 0 && rt < 1440) remTime = rt;
+    $('remTime').value = hhmm(remTime);
+    syncReminders();
     donateShown();
     if (!nav.length) home(); else renderHome();
   })();

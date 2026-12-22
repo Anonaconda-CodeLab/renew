@@ -42,6 +42,11 @@
 ## Android app
 - **Screen marked secure** (`FLAG_SECURE`): screenshots, screen recordings and casting of Renew come out black, and
   its recent-apps preview is blank. The web version can't do this (browsers offer no such setting).
+- **Two permissions, both for the reminders (0.2.0):** Notifications, to show the daily reminder, and run at
+  start-up, to set the daily check's alarm again after a restart. The notification shows only a count ("Renew: 1
+  reminder"), never a name, and the schedule the page hands to Android (`RenewCards.schedule`) holds only days and card
+  numbers. The check uses an inexact alarm (no exact-alarm permission). The only exported receiver acts on system
+  broadcasts that only the system can send (restart, update, time change) and only sets the alarm.
 - **No internet permission and no camera permission.** Internet is removed in the manifest, and every build fails if it
   reappears. Photos are taken by the phone's own camera app, which writes one photo into a private folder of Renew's
   through a temporary grant; it is deleted once read. Photos can also come from Android's picker or another app's Share

@@ -1,6 +1,8 @@
 // Copyright (C) 2026 Anonaconda Code Lab · SPDX-License-Identifier: GPL-3.0-or-later
+// Adapted from Flatbed's FlatbedPlugin.java (1.0.4, commit 1920e0e); the reminder methods at the end are Renew's own.
 package com.anonacondacodelab.renew;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ContentResolver;
@@ -22,7 +24,10 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -30,12 +35,13 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Adapted from Flatbed's FlatbedPlugin.java (1.0.4, commit 1920e0e).
-    Native stand-ins for what Android's WebView lacks: taking a photo with the phone's own camera app, picking photos
+/** Native stand-ins for what Android's WebView lacks: taking a photo with the phone's own camera app, picking photos
     (and, later, a backup file), saving files, sharing them, and receiving photos shared to the app. Nothing here uses
     the network (the app has no internet permission). File data crosses the bridge as base64 in pieces, because
     Android limits the size of a single call. */
-@CapacitorPlugin(name = "Renew")
+@CapacitorPlugin(name = "Renew", permissions = {
+    @Permission(strings = { Manifest.permission.POST_NOTIFICATIONS }, alias = "notifications")
+})
 public class RenewPlugin extends Plugin {
 
     // ---------- photos shared to Renew ("Share -> Renew") ----------
@@ -50,6 +56,7 @@ public class RenewPlugin extends Plugin {
         // (which can carry the place they were taken). Android would clear these only when it runs short of space.
         deleteTree(shareDir());
         tidyCameraDir();
+        RenewReminders.schedule(getContext());   // the daily check's alarm, in case Android dropped it
         if (getActivity() != null) takeIntent(getActivity().getIntent());
     }
 
@@ -432,5 +439,44 @@ public class RenewPlugin extends Plugin {
         } catch (Exception e) {
             call.reject(e.getMessage() != null ? e.getMessage() : "no app can open this link");
         }
+    }
+
+    // ---------- reminders (RenewReminders) ----------
+    /** The schedule from the page (RenewCards.schedule, as JSON: days with card numbers, no names) and the check's
+        time of day in minutes. */
+    @PluginMethod
+    public void setReminders(PluginCall call) {
+        String days = call.getString("days", "[]");
+        int minutes = call.getInt("time", 9 * 60);
+        if (days.length() > 400_000 || minutes < 0 || minutes >= 24 * 60) { call.reject("bad schedule"); return; }
+        RenewReminders.store(getContext(), days, minutes);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void notifyStatus(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("allowed", RenewReminders.allowed(getContext()));
+        r.put("asked", Build.VERSION.SDK_INT < 33 || getPermissionState("notifications") != PermissionState.PROMPT);
+        call.resolve(r);
+    }
+
+    /** Android 13 and later ask the person before an app may show notifications; earlier ones allow them. */
+    @PluginMethod
+    public void requestNotify(PluginCall call) {
+        if (Build.VERSION.SDK_INT < 33 || getPermissionState("notifications") == PermissionState.GRANTED) { notifyStatus(call); return; }
+        requestPermissionForAlias("notifications", call, "notifyAnswered");
+    }
+
+    @PermissionCallback
+    private void notifyAnswered(PluginCall call) { notifyStatus(call); }
+
+    /** "Send a test reminder" in Settings: the notification as the daily check would show it, now. */
+    @PluginMethod
+    public void testReminder(PluginCall call) {
+        RenewReminders.notify(getContext(), 1);
+        JSObject r = new JSObject();
+        r.put("allowed", RenewReminders.allowed(getContext()));
+        call.resolve(r);
     }
 }

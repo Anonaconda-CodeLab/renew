@@ -1,9 +1,5 @@
 <!-- Copyright (C) 2026 Anonaconda Code Lab · SPDX-License-Identifier: GPL-3.0-or-later -->
 <main id="app">
-  <div id="lineBar" class="line-bar web-only" role="note" hidden>
-    <span>LINE's built-in browser can't save or share files.</span>
-    <a id="lineOpen" class="btn primary" href="?openExternalBrowser=1">Open in your browser</a>
-  </div>
   <header class="bar">
     <button class="brand" id="btnHome" aria-label="{{APP_NAME}}: start">
       <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="8" fill="var(--accent)"/><rect x="5" y="5.5" width="14.5" height="19" rx="2.2" fill="none" stroke="var(--accent-fg)" stroke-width="2"/><path d="M8.6 10.5h7.3M8.6 14h4.8" stroke="var(--accent-fg)" stroke-width="1.8" stroke-linecap="round"/><circle cx="21.3" cy="20.8" r="6.9" fill="#f2b233" stroke="var(--accent-fg)" stroke-width="1.4"/><path d="M24.4 21.9A3.3 3.3 0 1 1 23.4 18.3" fill="none" stroke="#2e1f52" stroke-width="1.5" stroke-linecap="round"/><path d="M25 16.4l-.3 3.1-3-.7z" fill="#2e1f52" stroke="#2e1f52" stroke-width=".7" stroke-linejoin="round"/></svg>
@@ -146,7 +142,7 @@
     <ul class="photos" id="dPhotos"></ul>
     <div class="card" id="dPrivate" hidden><dl class="facts" id="dPrivFacts"></dl></div>
     <div class="acts-row"><button class="btn primary" id="btnRenewed">Renewed…</button><button class="btn" id="btnEdit">Edit</button><button class="btn" id="btnCardBack">Back</button></div>
-    <div class="acts-row"><button class="btn danger small" id="btnDelete">Delete card</button></div>
+    <div class="acts-row"><button class="btn small" id="btnIcs" type="button">Add to calendar</button><button class="btn danger small" id="btnDelete">Delete card</button></div>
   </section>
 
   <!-- RENEWED: the new expiry date -->
@@ -162,7 +158,7 @@
   <!-- PHOTO viewer -->
   <section id="scrPhoto" class="screen" hidden>
     <div class="stage look"><img id="photoImg" alt="Photo of the card"></div>
-    <div class="acts-row"><button class="btn" id="btnPhotoBack">‹ Back</button><button class="btn primary" id="btnPhotoRead" hidden>Read the date from this photo</button><button class="btn" id="btnPhotoTurn" hidden>Turn ↻</button><button class="btn danger" id="btnPhotoDelete" hidden>Remove this photo</button></div>
+    <div class="acts-row"><button class="btn" id="btnPhotoBack">‹ Back</button><button class="btn primary" id="btnPhotoRead" hidden>Read the date from this photo</button><button class="btn danger" id="btnPhotoDelete" hidden>Remove this photo</button></div>
   </section>
 
   <!-- SETTINGS -->
@@ -173,6 +169,18 @@
       <label class="check"><input type="radio" name="order" value="mdy"><span><b>Month first</b><small>March 4, 2027: the United States</small></span></label>
       <p class="dev-meta" style="margin:0">{{APP_NAME}} uses this when it reads dates from photos, and to show dates. When a date could be read either way, it asks.</p>
     </fieldset>
+    <div class="card native-on">
+      <h2 style="margin:0;font-size:17px">Reminders</h2>
+      <p class="dev-meta" style="margin:0">Once a day {{APP_NAME}} checks your cards and shows one notification when something is due: "{{APP_NAME}}: 1 reminder". It never shows a card's name, not even on the lock screen. If the phone was off, the reminder comes the next time it's on.</p>
+      <label class="field">Time of the daily check<input id="remTime" type="time" class="text-in" value="09:00" step="60"></label>
+      <p class="warn-note" id="notifyOff" hidden>Notifications are off for {{APP_NAME}}, so reminders can't be shown. <button class="btn small" id="btnAllowNotify" type="button">Allow notifications</button></p>
+      <div class="acts-row"><button class="btn" id="btnTestReminder" type="button">Send a test reminder</button></div>
+    </div>
+    <div class="card">
+      <h2 style="margin:0;font-size:17px">Add to a calendar</h2>
+      <p class="dev-meta" style="margin:0">A calendar file with every card's expiry date and its reminders, for Proton Calendar or another calendar app. Names and dates only. The calendar gets a copy that doesn't change by itself, and most calendars other than Proton keep it on Google's or Apple's servers.</p>
+      <div class="acts-row"><button class="btn" id="btnIcsAll" type="button">Add all cards to a calendar</button></div>
+    </div>
     <div class="card">
       <h2 style="margin:0;font-size:17px">Backup</h2>
       <p class="dev-meta" style="margin:0">A backup file holds everything: your cards, their photos, numbers and notes, and these settings. Keep it somewhere safe. On a new phone, install {{APP_NAME}} and choose "Restore from a backup".</p>
@@ -192,7 +200,7 @@
   <section id="scrAbout" class="screen" hidden>
     <div class="intro"><h1>About and help</h1></div>
     <div class="links">
-      <button class="row-btn" id="btnSettings"><span>Settings<small>How dates are written; backup and restore; export the dates</small></span><span class="chev">›</span></button>
+      <button class="row-btn" id="btnSettings"><span>Settings<small>Reminders, how dates are written, calendar, backup and export</small></span><span class="chev">›</span></button>
       <button class="row-btn" id="btnHelp"><span>User manual<small>Adding papers, reminders, privacy and backups</small></span><span class="chev">›</span></button>
       <button class="row-btn" id="btnLicences"><span>Licences<small>The components built into {{APP_NAME}} and their licences</small></span><span class="chev">›</span></button>
     </div>

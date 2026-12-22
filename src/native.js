@@ -65,6 +65,11 @@ const RenewNative = NATIVE ? {
   // Android's own file picker: kind 'photos' (several) or 'any' (one file, such as a backup)
   async pickFiles(kind) { const r = await nativeCall('Renew', 'pickFiles', { kind: kind || 'photos' }); return this.readHeld(r && r.files); },
   onShared: cb => nativeOn('Renew', 'shared', cb),
+  // reminders (0.2.0): the schedule for the daily check (days with card numbers, no names) and its time in minutes
+  setReminders: (days, time) => nativeCall('Renew', 'setReminders', { days: JSON.stringify(days), time }),
+  notifyStatus: () => nativeCall('Renew', 'notifyStatus'),     // { allowed, asked }
+  requestNotify: () => nativeCall('Renew', 'requestNotify'),   // asks once (Android 13 and later); { allowed, asked }
+  testReminder: () => nativeCall('Renew', 'testReminder'),
   openUrl: url => nativeCall('Renew', 'openUrl', { url })
 } : null;
 

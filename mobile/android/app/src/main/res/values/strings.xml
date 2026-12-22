@@ -4,4 +4,6 @@
     <string name="title_activity_main">Renew</string>
     <string name="package_name">com.anonacondacodelab.renew</string>
     <string name="custom_url_scheme">com.anonacondacodelab.renew</string>
+    <string name="reminders_channel">Reminders</string>
+    <string name="reminders_channel_about">Renew\'s daily reminder of papers that are expiring. It never shows their names.</string>
 </resources>

@@ -113,3 +113,26 @@ test('0.1.3: a 90-day report repeats every 90 days, with reminders from 15 days 
   assert.equal(C.nextByRepeat(card, '2027-05-01'), '2027-07-09', 'past due dates skipped');
   assert.equal(C.make({ name: 'x', repeat: { every: 400, unit: 'days' } }, new Date()).card.repeat, null);
 });
+
+test('0.2.0: the daily check\'s schedule: reminder days with card numbers only, no names', () => {
+  const C = globalThis.RenewCards, T = '2026-12-22';
+  const mk = x => C.make(x, new Date('2026-12-01T00:00:00Z')).card;
+  const cards = [
+    mk({ name: 'Passport', kind: 'document', type: 'passport', expires: '2027-02-10', reminders: [{ n: 60, unit: 'days' }, { n: 30, unit: 'days' }, { n: 1, unit: 'days' }] }),
+    mk({ name: 'Gym', kind: 'renewal', expires: '2027-01-11', reminders: [{ n: 20, unit: 'days' }, { n: 1, unit: 'days' }] }),
+    mk({ name: 'Senior card', kind: 'other', lifelong: true }),
+    mk({ name: 'No date', kind: 'other' })
+  ];
+  const s = C.schedule(cards, T);
+  assert.deepEqual(s, [
+    { d: '2026-12-12', c: [0] }, { d: '2026-12-22', c: [1] }, { d: '2027-01-10', c: [1] }, { d: '2027-01-11', c: [0, 1] },
+    { d: '2027-02-09', c: [0] }, { d: '2027-02-10', c: [0] }]);
+  assert.ok(!JSON.stringify(s).includes('Passport') && !JSON.stringify(s).includes('Gym'));
+  // the check on the 22nd, last run on the 21st: one card; phone off from the 9th to the 22nd: two cards, one notice each
+  assert.equal(C.dueBetween(s, '2026-12-21', T), 1);
+  assert.equal(C.dueBetween(s, '2026-12-09', T), 2);
+  assert.equal(C.dueBetween(s, '2027-01-09', '2027-01-11'), 2, 'two reminder days for one card: one notice');
+  assert.equal(C.dueBetween(s, T, T), 0, 'nothing twice');
+  // older than 60 days and further than 800 ahead are left out
+  assert.deepEqual(C.schedule([mk({ name: 'x', expires: '2030-01-01', reminders: [{ n: 1, unit: 'days' }] })], T), []);
+});

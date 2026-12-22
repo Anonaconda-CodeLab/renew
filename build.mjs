@@ -151,8 +151,7 @@ const fonts = `@font-face{font-family:"Instrument Sans";font-style:normal;font-d
 const css = `<style>${fonts}\n${src('style.css')}</style>`;
 const noClose = (name, s) => { if (/<\/script/i.test(s)) throw new Error(name + ' contains a closing script tag'); return s; };
 const settings = `const RENEW = ${JSON.stringify({ languages: PROJECT.languages })};`;
-const appJs = noClose('app', `${settings}\n${src('scan.js')}\n${src('clean.js')}\n${src('ocr.js')}\n${src('dates.js')}\n${src('crypto.js')}\n${src('cards.js')}\n${src('store.js')}\n${src('page.js')}\n${src('report.js')}\n${src('export.js')}\n${fill(src('native.js'))}\n${fill(src('app.js'))}
-${src('line.js')}`);
+const appJs = noClose('app', `${settings}\n${src('scan.js')}\n${src('clean.js')}\n${src('ocr.js')}\n${src('dates.js')}\n${src('crypto.js')}\n${src('cards.js')}\n${src('store.js')}\n${src('page.js')}\n${src('report.js')}\n${src('export.js')}\n${src('ics.js')}\n${fill(src('native.js'))}\n${fill(src('app.js'))}`);
 // the two workers (Flatbed's): their code sits in the page as plain text and is started from a blob: address (no download)
 const workJs = noClose('page worker', `${src('scan.js')}\n${src('work.js')}`);
 const ocrJs = noClose('text recognition', `${src('vendor/tesseract-core-simd-lstm.js').replace(/\n?\/\/# sourceMappingURL=\S*\s*$/, '')}\n${src('ocr-engine.js')}`);

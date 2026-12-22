@@ -149,6 +149,18 @@ with sync_playwright() as pw:
     page.click('#btnReadSkip'); page.click('#btnEditCancel')
     if page.is_visible('#ask'): page.click('#askYes')
 
+    # Turn on the reading screen turns the picture at once (0.2.0)
+    page.click('#btnHome'); add('Something else')
+    page.set_input_files('#fileChoose', os.path.join(FIX, 'photo-library-card.jpg'))
+    page.wait_for_selector('#scrRead:not([hidden])')
+    page.wait_for_function("() => document.getElementById('readBusy').hidden && !document.getElementById('readTitle').textContent.startsWith('Reading')", timeout=300000)
+    page.click('#btnReadTurn')
+    check(page.evaluate("() => document.getElementById('readImg').classList.contains('turning')"), 'Turn: the picture turns at once')
+    page.wait_for_function("() => document.getElementById('readBusy').hidden && !document.getElementById('readTitle').textContent.startsWith('Reading')", timeout=300000)
+    check(not page.evaluate("() => document.getElementById('readImg').classList.contains('turning')"), 'Turn: the new reading shown')
+    page.click('#btnReadSkip'); page.click('#btnEditCancel')
+    if page.is_visible('#ask'): page.click('#askYes')
+
     # 4. typed in: a yearly renewal due soon, and an expired licence
     soon = (datetime.date.today() + datetime.timedelta(days=20)).isoformat()
     page.click('#btnHome'); add('Renewal')
@@ -187,6 +199,12 @@ with sync_playwright() as pw:
     check(page.input_value('#rExpires') == (datetime.date.today() + datetime.timedelta(days=100)).isoformat(), '90-day report: the next one 90 days later')
     page.click('#btnRenewSave'); page.wait_for_selector('#scrCard:not([hidden])')
 
+    # Add to calendar (0.2.0): in a browser, a download; names and dates only
+    with page.expect_download() as dl: page.click('#btnIcs')
+    ics = open(dl.value.path(), encoding='utf-8').read()
+    check(ics.startswith('BEGIN:VCALENDAR') and 'SUMMARY:90-day report is due' in ics and 'VALARM' in ics and dl.value.suggested_filename == 'renew-90-day-report.ics', f'calendar file ({dl.value.suggested_filename})')
+    check(not page.is_visible('#btnTestReminder'), 'the reminders settings are Android-only')
+
     # 5. the timeline, after reloading (what a closed and reopened app looks like)
     page.reload(); page.wait_for_selector('#timeline .row-card')
     groups = page.eval_on_selector_all('#timeline h2', 'xs => xs.map(x => x.textContent)')
@@ -206,15 +224,9 @@ with sync_playwright() as pw:
     page.wait_for_function("() => document.getElementById('readBusy').hidden && !document.getElementById('readTitle').textContent.startsWith('Reading')", timeout=300000)
     check(page.text_content('#readDate') == 'Expires 15 Apr 2031', f'kept passport photo read again: {page.text_content("#readDate")}')
     page.click('#btnReadUse')
-    # turning the kept photo (0.1.6): wider than tall after a quarter turn, kept so after saving
     page.click('#editPhotos .photo-thumb'); page.wait_for_selector('#scrPhoto:not([hidden])')
-    before = page.evaluate("() => [document.getElementById('photoImg').naturalWidth, document.getElementById('photoImg').naturalHeight]")
-    page.click('#btnPhotoTurn')
-    page.wait_for_function(f"() => document.getElementById('photoImg').naturalWidth === {before[1]}", timeout=10000)
+    check(page.locator('#btnPhotoTurn').count() == 0, 'no Turn in the photo viewer (0.2.0)')
     page.click('#btnPhotoBack'); page.click('#btnSave'); page.wait_for_selector('#scrCard:not([hidden])')
-    page.wait_for_function("() => document.querySelectorAll('#dPhotos img').length === 1 && document.querySelector('#dPhotos img').naturalWidth > 0", timeout=10000)
-    after = page.evaluate("() => [document.querySelector('#dPhotos img').naturalWidth, document.querySelector('#dPhotos img').naturalHeight]")
-    check(after == [before[1], before[0]], f'kept photo turned and saved ({before} -> {after})')
     page.click('#btnHome')
 
     # 6. editing without saving asks first; Back goes back; deleting asks first

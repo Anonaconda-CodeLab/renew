@@ -149,7 +149,27 @@ const RenewCards = (() => {
     return !s || [card.name, card.person, card.kind, card.type].some(v => String(v || '').toLocaleLowerCase().includes(s));
   };
 
+  // (0.2.0) what the Android app's daily check needs, with no names: the days on which reminders fall, each with the
+  // cards due that day as numbers (their place in this list only; they mean nothing outside it). A card's reminder
+  // days and its expiry day itself; from 60 days back (a check missed while the phone was off is made up, one notice
+  // a card) to about two years ahead; at most 3000 days. The app sends it whenever a card changes.
+  function schedule(cards, day) {
+    const from = addDays(day, -60), to = addDays(day, 800), by = new Map();
+    (cards || []).forEach((c, i) => {
+      if (!c || c.lifelong || !isDay(c.expires)) return;
+      for (const d of reminderDays(c).concat([c.expires])) {
+        if (d < from || d > to) continue;
+        if (!by.has(d)) by.set(d, new Set());
+        by.get(d).add(i);
+      }
+    });
+    return [...by.keys()].sort().slice(0, 3000).map(d => ({ d, c: [...by.get(d)].sort((a, b) => a - b) }));
+  }
+  // what the daily check tells: the cards with a reminder after `after` and up to `upTo` (the same as the Android
+  // code does, kept here for the tests)
+  const dueBetween = (sched, after, upTo) => new Set(sched.filter(x => x.d > after && x.d <= upTo).flatMap(x => x.c)).size;
+
   return { KINDS, TYPES, DEFAULT_DAYS, LIMITS, make, defaultReminders, reminderDays, remindersBetween, nextReminder, daysLeft,
-    group, timeline, nextByRepeat, renew, matches, today, addDays, addMonths, daysBetween, isDay };
+    group, timeline, nextByRepeat, renew, matches, today, addDays, addMonths, daysBetween, isDay, schedule, dueBetween };
 })();
 if (typeof globalThis !== 'undefined') globalThis.RenewCards = RenewCards;

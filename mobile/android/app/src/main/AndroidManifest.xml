@@ -30,6 +30,19 @@
             </intent-filter>
         </activity>
 
+        <!-- the daily reminder check (RenewReminders): only Renew's own alarm reaches it -->
+        <receiver android:name=".RenewCheckReceiver" android:exported="false" />
+        <!-- sets the check's alarm again after a restart, an update or a change of time; these broadcasts come only from
+             the system, and all it does is set the alarm -->
+        <receiver android:name=".RenewBootReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
         <!-- hands clean copies to the app chosen in the share sheet (from the private share folder only) -->
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -45,6 +58,9 @@
     <!-- No internet: the app cannot send data anywhere. Removed even if a library asks for it. -->
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+    <!-- Reminders (0.2.0): showing the daily notification, and setting its alarm again after a restart. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- No other permissions, not even the camera: photos are taken by the phone's own camera app, and imported photos
          come from Android's picker or another app's Share action, which grant access to those photos only. -->
     <queries>

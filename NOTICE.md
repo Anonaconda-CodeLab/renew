@@ -33,7 +33,7 @@ unchanged copies (a change is made in that app first, then copied here):
 | `src/work.js` | Flatbed 1.0.4: the page worker |
 | `src/ocr.js`, `src/ocr-engine.js` | Flatbed 1.0.4: text recognition (the workers and the engine driver) |
 
-Adapted (each file says so at the top; listed in `tests/origins.json`): `build.mjs`, `src/native.js`, `src/line.js`,
+Adapted (each file says so at the top; listed in `tests/origins.json`): `build.mjs`, `src/native.js`,
 `src/style.css`, parts of `src/app.js`, the Android plugin and `MainActivity.java` from Flatbed 1.0.4; the manual's list fix from the studio
 site's `tools/md.mjs`; the release, test-APK and CI workflows from Remark.
 
