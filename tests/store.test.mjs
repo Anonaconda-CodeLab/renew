@@ -210,3 +210,18 @@ test('limits: photos per card and photo size', async () => {
   const { card: c2 } = await s.save({ name: 'Big', expires: '2027-01-01' }, NOW);
   await assert.rejects(s.addPhoto(c2.id, new Uint8Array(25 * 1024 * 1024 + 1)), RangeError);
 });
+
+test('0.1.6: a kept photo replaced in its place, sealed when there is a passphrase', async () => {
+  const { be, s } = await fresh();
+  const { card } = await s.save(passport, NOW);
+  const a = await s.addPhoto(card.id, JPEG), b = await s.addPhoto(card.id, JPEG.slice(0, 12));
+  const turned = new Uint8Array([255, 216, 9, 9, 9]);
+  await s.replacePhoto(card.id, a, turned);
+  assert.deepEqual((await s.card(card.id)).photos, [a, b], 'the order is kept');
+  assert.deepEqual(Array.from(await s.photo(card.id, a)), Array.from(turned));
+  await assert.rejects(s.replacePhoto(card.id, 'nope', turned), RangeError);
+  await s.setPassphrase('correct horse battery', FAST);
+  await s.replacePhoto(card.id, b, turned);
+  assert.ok(!dump(be).includes(Buffer.from(turned).toString('latin1')), 'stored sealed');
+  assert.deepEqual(Array.from(await s.photo(card.id, b)), Array.from(turned));
+});

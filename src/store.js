@@ -139,6 +139,12 @@ const RenewStore = (() => {
         return pid;
       },
       photo: (id, pid) => readPiece(place(id, 'photo:' + pid)),
+      // (0.1.6) a kept photo replaced in its place (turned on the card's form)
+      async replacePhoto(id, pid, bytes) {
+        const r = await b.get('cards', id), data = bytesOf(bytes);
+        if (!r || !data || !r.photos.includes(pid)) throw new RangeError('photo');
+        await writePiece(place(id, 'photo:' + pid), data);
+      },
       async removePhoto(id, pid) {
         const r = await b.get('cards', id);
         if (!r) return;

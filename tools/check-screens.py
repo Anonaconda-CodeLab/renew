@@ -119,7 +119,7 @@ with sync_playwright() as pw:
     page.click('#btnReadSkip'); page.click('#btnEditCancel')
     if page.is_visible('#ask'): page.click('#askYes')
 
-    # a page with no dates: read once more without brightening (0.1.5), then "No expiry date found"
+    # a page with no dates: "No expiry date found"
     nodate = os.path.join(OUT, 'no-dates.jpg')
     subprocess.run(['convert', '-size', '1600x1000', 'xc:#f4efe6', '-fill', '#222', '-pointsize', '60', '-annotate', '+120+300', 'MEMBERSHIP CARD', '-annotate', '+120+500', 'Republic of Utopia', nodate], check=True)
     page.click('#btnHome'); add('Something else')
@@ -127,7 +127,7 @@ with sync_playwright() as pw:
     page.wait_for_selector('#scrRead:not([hidden])')
     page.wait_for_function("() => document.getElementById('readBusy').hidden && !document.getElementById('readTitle').textContent.startsWith('Reading')", timeout=300000)
     rep3 = page.text_content('#readReport')
-    check(page.text_content('#readTitle') == 'No expiry date found' and 'Pass eng+plain' in rep3, 'no dates: read again without brightening, then nothing found')
+    check(page.text_content('#readTitle') == 'No expiry date found' and 'plain' not in rep3, 'no dates: nothing found (no second reading)')
     page.click('#btnReadSkip'); page.click('#btnEditCancel')
     if page.is_visible('#ask'): page.click('#askYes')
 
@@ -205,8 +205,16 @@ with sync_playwright() as pw:
     page.click('#btnPhotoRead'); page.wait_for_selector('#scrRead:not([hidden])')
     page.wait_for_function("() => document.getElementById('readBusy').hidden && !document.getElementById('readTitle').textContent.startsWith('Reading')", timeout=300000)
     check(page.text_content('#readDate') == 'Expires 15 Apr 2031', f'kept passport photo read again: {page.text_content("#readDate")}')
-    page.click('#btnReadUse'); page.click('#btnEditCancel')
-    if page.is_visible('#ask'): page.click('#askYes')
+    page.click('#btnReadUse')
+    # turning the kept photo (0.1.6): wider than tall after a quarter turn, kept so after saving
+    page.click('#editPhotos .photo-thumb'); page.wait_for_selector('#scrPhoto:not([hidden])')
+    before = page.evaluate("() => [document.getElementById('photoImg').naturalWidth, document.getElementById('photoImg').naturalHeight]")
+    page.click('#btnPhotoTurn')
+    page.wait_for_function(f"() => document.getElementById('photoImg').naturalWidth === {before[1]}", timeout=10000)
+    page.click('#btnPhotoBack'); page.click('#btnSave'); page.wait_for_selector('#scrCard:not([hidden])')
+    page.wait_for_function("() => document.querySelectorAll('#dPhotos img').length === 1 && document.querySelector('#dPhotos img').naturalWidth > 0", timeout=10000)
+    after = page.evaluate("() => [document.querySelector('#dPhotos img').naturalWidth, document.querySelector('#dPhotos img').naturalHeight]")
+    check(after == [before[1], before[0]], f'kept photo turned and saved ({before} -> {after})')
     page.click('#btnHome')
 
     # 6. editing without saving asks first; Back goes back; deleting asks first

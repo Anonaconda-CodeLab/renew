@@ -322,7 +322,9 @@
       if (rd && rd.p === p) $('readMsg').textContent = 'Reading the text on this device. The first time takes longest.';
       // each pass's output is kept for "Reading details" (src/report.js) while the form is open
       const passes = [];
-      const readAt = async (gg, tag) => { if (!tag) passes.length = 0; return D.fromPhoto(async (img, langs) => { const o = await FlatbedOcr.recognize(img, langs); passes.push({ langs: tag ? langs.concat([tag]) : langs, out: o }); return o; }, gg.pgm, { order, today: today(), rule: thaiLicence() ? 'th-licence' : '' }); };
+      // (0.1.6: the 0.1.5 second reading "without brightening" is gone: the page worker makes the same greyscale picture
+      // for reading whatever the look, so it read the very same picture again)
+      const readAt = async gg => { passes.length = 0; return D.fromPhoto(async (img, langs) => { const o = await FlatbedOcr.recognize(img, langs); passes.push({ langs, out: o }); return o; }, gg.pgm, { order, today: today(), rule: thaiLicence() ? 'th-licence' : '' }); };
       p.read = await readAt(g);
       // (0.1.4) nothing found: the photo may be turned (a card photographed sideways the other way, or upside down: the
       // owner's licence, 22 Dec 2026). Each of the four ways round is read once, smaller and in English only, and the
@@ -343,16 +345,6 @@
           skew = g.skew;
           p.read = await readAt(g);
         }
-      }
-      // (0.1.5) still no expiry read from the card: once more from the plain picture, without the brightening, which
-      // can wash out light print on a coloured card (the owner's Thai licence: its issue and expiry line was unreadable
-      // in every try while the rest read well). Used only if it reads an expiry from the card itself.
-      if ((!p.read.expiry || p.read.expiry.source === 'birthday') && !p.read.lifelong && !p.plainTried) {
-        p.plainTried = true;
-        if (rd && rd.p === p) $('readMsg').textContent = 'No date yet: reading the photo again without brightening it.';
-        const gp = await FlatbedWork.render(p.key, p.blob, Object.assign({}, look, { mode: 'color', skew, maxSide: READ_SIDE, out: 'pgm' }));
-        const r2 = await readAt(gp, 'plain');
-        if (r2.expiry && r2.expiry.source !== 'birthday') { p.read = r2; g = gp; }
       }
       p.readW = g.w; p.readH = g.h;
       p.report = RenewReport.make({ version: '{{VERSION}}', photo: { w: p.w, h: p.h }, found: p.found, page: { w: g.w, h: g.h }, skew: g.skew, turns: p.turns, passes, result: p.read, today: today() });
@@ -422,7 +414,10 @@
         return;
       }
       for (const pid of ed.removed) await store.removePhoto(card.id, pid);
-      for (const p of ed.photos) if (!p.pid && p.bytes) p.pid = await store.addPhoto(card.id, p.bytes);
+      for (const p of ed.photos) {
+        if (!p.pid && p.bytes) p.pid = await store.addPhoto(card.id, p.bytes);
+        else if (p.pid && p.turned && p.bytes) { await store.replacePhoto(card.id, p.pid, p.bytes); p.turned = false; }
+      }
       const isNew = !ed.id;
       dropEdit();
       if (isNew) countUse();
@@ -492,8 +487,8 @@
         // (0.1.5) worked out from the birth date on a Thai driving licence: always a question
         title = doubts.includes('year-unknown') ? 'Which year does it expire?' : 'Is this the expiry date?';
         msg = doubts.includes('year-unknown')
-          ? 'The expiry date couldn\'t be read. Thai driving licences expire on the holder\'s birthday: pick the year printed on the card.'
-          : 'The expiry date couldn\'t be read, so Renew worked it out: Thai driving licences expire on the holder\'s birthday, five years after they\'re issued (two for a temporary licence). Pick the one printed on the card.';
+          ? 'The expiry date couldn\'t be read. Thai driving licences expire on the holder\'s birthday: pick the year printed on the card. The hologram often covers the year: tilt the card in the light to read it.'
+          : 'The expiry date couldn\'t be read, so Renew worked it out: Thai driving licences expire on the holder\'s birthday, five years after they\'re issued (two for a temporary licence). Pick the one printed on the card. The hologram often covers the year: tilt the card in the light to read it.';
         legend = doubts.includes('year-unknown') ? 'The card expires on' : 'The expiry date is';
       } else if (doubts.includes('birthday')) {
         title = 'Which date is it?';
@@ -747,7 +742,33 @@
     const editing = !!ed && ed.photos.includes(p);
     $('btnPhotoDelete').hidden = !editing;
     $('btnPhotoRead').hidden = !editing || !p.blob || !ocrOk || $('fLifelong').checked;
+    $('btnPhotoTurn').hidden = !editing || !(p.blob || p.bytes);
     go('scrPhoto');
+  }
+  // (0.1.6) turn a photo a quarter to the right. A photo added in this visit is drawn again from the photo as taken
+  // (with its watermark); a kept one is turned as it is, and replaced in its place when the card is saved.
+  $('btnPhotoTurn').onclick = async () => {
+    const p = viewing; if (!p || p.busy) return;
+    $('btnPhotoTurn').disabled = true;
+    try {
+      if (!p.pid) { p.turns = ((p.turns || 0) + 1) % 4; await develop(p, false); }
+      else {
+        const bytes = await turnJpeg(p.bytes || new Uint8Array(await p.blob.arrayBuffer()));
+        p.bytes = bytes; p.turned = true; p.blob = new Blob([bytes], { type: 'image/jpeg' }); p.quad = null; p.read = null; p.probed = false;
+        if (p.url) URL.revokeObjectURL(p.url);
+        p.url = URL.createObjectURL(p.blob); renderEditPhotos();
+      }
+      ed.dirty = true; $('photoImg').src = p.url;
+    } catch (e) { failed('Could not turn the photo', e); }
+    finally { $('btnPhotoTurn').disabled = false; }
+  };
+  async function turnJpeg(bytes) {
+    const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' })), c = document.createElement('canvas');
+    c.width = bmp.height; c.height = bmp.width;
+    const g = c.getContext('2d'); g.translate(c.width, 0); g.rotate(Math.PI / 2); g.drawImage(bmp, 0, 0); bmp.close && bmp.close();
+    const out = await new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('The photo could not be turned.')), 'image/jpeg', 0.9));
+    c.width = c.height = 0;
+    return (await UnmarkedClean.clean(new Uint8Array(await out.arrayBuffer()))).bytes;
   }
   $('btnPhotoRead').onclick = () => { const p = viewing; if (!p) return; viewing = null; pop(); readPhoto(p); };
   $('btnPhotoDelete').onclick = async () => {

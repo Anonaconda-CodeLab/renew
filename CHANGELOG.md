@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.6
+- Removed 0.1.5's second reading "without brightening": the page worker makes the same greyscale picture for reading
+  whatever the look, so it read the very same picture again and only cost time (the owner's reading details showed
+  identical results). A licence whose date can't be read now reaches the year question sooner.
+- Thai driving licences: the year question says the hologram often covers the year and to tilt the card in the light
+  to read it (the owner, 22 Dec 2026: a hologram runs over the last two digits of the expiry year; even a clear photo
+  outdoors without glare couldn't be read there).
+- Tapping a photo on a card's form also offers **Turn ↻**: a quarter turn to the right; a kept photo is replaced in
+  its place when the card is saved.
+
 ## 0.1.5
 - Every photo kept from now on carries "RENEW · NOT A VALID COPY" in light diagonal rows across the whole picture
   (owner's decision, 22 Dec 2026: kept photos must not be usable as copies of the documents). It goes on after the
