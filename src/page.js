@@ -31,6 +31,19 @@ const RenewPage = (() => {
     if (turns.some(t => t === 0) || !turns.every(t => t === turns[0])) return false;
     return area(q) >= 0.05 * w * h;
   }
-  return { whole, usable, area };
+  // (0.1.4) how readable a recognition result is: the number of words of 3+ letters or digits read with at least 60%
+  // certainty. Text the right way up scores well; turned or upside-down text scores near nothing (the owner's photos
+  // of the specimens: 10-35 right way up, 0-6 turned). Used to find which way a photo is turned.
+  function textScore(out) {
+    return ((out && out.words) || []).filter(w => (+w.conf || 0) >= 60 && /[A-Za-z0-9\u0E00-\u0E7F]{3,}/.test(w.text || '')).length;
+  }
+  // the turn to use: the best-scoring one, if it is clearly better than the current one (at least 6 such words, and
+  // twice the current score); else the current one. scores: [turn 0, 1, 2, 3]
+  function bestTurn(scores, current) {
+    let best = current;
+    scores.forEach((v, t) => { if (v > scores[best]) best = t; });
+    return best !== current && scores[best] >= 6 && scores[best] >= 2 * scores[current] ? best : current;
+  }
+  return { whole, usable, area, textScore, bestTurn };
 })();
 if (typeof globalThis !== 'undefined') globalThis.RenewPage = RenewPage;

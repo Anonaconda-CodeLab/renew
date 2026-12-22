@@ -41,7 +41,7 @@ const RenewReport = (() => {
   function make(info) {
     const i = info || {}, today = i.today || new Date().toISOString().slice(0, 10), r = [];
     r.push(`Renew ${i.version || ''} reading details (no names, numbers or dates: letters are A/a/ก, digits 9)`);
-    if (i.photo) r.push(`Photo ${i.photo.w}×${i.photo.h}; page edge ${i.found ? 'found' : 'not found (whole photo used)'}; page read at ${i.page ? i.page.w + '×' + i.page.h : '?'}` + (i.skew ? `, turned ${(+i.skew).toFixed(1)}°` : ''));
+    if (i.photo) r.push(`Photo ${i.photo.w}×${i.photo.h}; page edge ${i.found ? 'found' : 'not found (whole photo used)'}; page read at ${i.page ? i.page.w + '×' + i.page.h : '?'}` + (i.turns ? `, turned ${i.turns * 90}° to read it` : '') + (i.skew ? `, straightened ${(+i.skew).toFixed(1)}°` : ''));
     for (const p of i.passes || []) {
       const ls = lines(p.out);
       r.push('', `Pass ${(p.langs || []).join('+')}: ${ls.length} lines`);

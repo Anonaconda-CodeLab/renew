@@ -21,7 +21,7 @@ optional photos, and Renew reminds you well before anything runs out.
 
 ### Reading the date from a photo
 
-Lay the paper flat on a darker surface, fill most of the photo with it, and avoid shadows and glare. For a card
+Lay the paper flat on a plain surface of a different colour from it (a dark one for a light card or white paper), fill most of the photo with it, and avoid shadows and glare. If the photo is upside down or sideways, Renew turns it round itself; you can also tap **Turn**. For a card
 (ID card, driving licence), **hold the phone sideways** so the card fills the photo: on a white table an upright photo
 leaves the card small and Renew may not find its edges. If it says it couldn't find the edges, tap **Adjust the page**. A passport is
 best photographed open at the photo page, with the two lines of letters and `<` signs at the bottom in the picture.
@@ -34,7 +34,7 @@ shows the page with the date it found marked. **Always check it against the pape
 - If the page was found wrongly, tap **Adjust the page** and drag the corners onto the paper's corners, or use the
   whole photo.
 
-A photo added under **Photos** while the card has no date yet is read the same way.
+A photo added under **Photos** while the card has no date yet is read the same way. To read a photo again later, tap it on the card's form and choose **Read the date from this photo**.
 
 You can add up to 12 photos to a card, for example both sides of an ID card. Photos are redrawn before they are kept,
 so they carry none of the camera's hidden data (where and when the photo was taken, the phone's model).

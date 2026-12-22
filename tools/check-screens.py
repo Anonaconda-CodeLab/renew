@@ -104,6 +104,21 @@ with sync_playwright() as pw:
     check(page.text_content('#eName') == 'Give the card a name.', 'a card needs a name')
     page.fill('#fName', 'Senior card'); page.click('#btnSave'); page.wait_for_selector('#scrCard:not([hidden])')
 
+    # a photo taken upside down: Renew finds which way round it is (0.1.4)
+    import subprocess
+    turned = os.path.join(OUT, 'library-card-upside-down.jpg')
+    subprocess.run(['convert', os.path.join(FIX, 'photo-library-card.jpg'), '-rotate', '180', turned], check=True)
+    page.click('#btnHome'); add('Something else')
+    page.set_input_files('#fileChoose', turned)
+    page.wait_for_selector('#scrRead:not([hidden])')
+    page.wait_for_function("() => document.getElementById('readBusy').hidden && !document.getElementById('readTitle').textContent.startsWith('Reading')", timeout=300000)
+    shot('08b-read-upside-down')
+    rep2 = page.text_content('#readReport')
+    check(page.is_visible('#btnReadUse') and page.text_content('#readDate') == 'Expires 31 Aug 2029' and 'turned 180° to read it' in rep2, f'upside-down photo: turned round and read ({page.text_content("#readTitle")})')
+    check(page.is_visible('#btnReadTurn'), '"Turn" on the reading screen')
+    page.click('#btnReadSkip'); page.click('#btnEditCancel')
+    if page.is_visible('#ask'): page.click('#askYes')
+
     # 4. typed in: a yearly renewal due soon, and an expired licence
     soon = (datetime.date.today() + datetime.timedelta(days=20)).isoformat()
     page.click('#btnHome'); add('Renewal')
@@ -151,6 +166,18 @@ with sync_playwright() as pw:
     check(not page.is_visible('#intro'), 'the introduction is hidden once there are cards')
     shot('10-home')
     page.emulate_media(color_scheme='dark'); shot('11-home-dark'); page.emulate_media(color_scheme='light')
+
+    # a kept photo can be read again from the photo viewer (0.1.4)
+    page.click('.row-card:has-text("Passport")'); page.click('#btnEdit')
+    page.wait_for_function("() => document.querySelectorAll('#editPhotos img').length === 1", timeout=10000)
+    page.click('#editPhotos .photo-thumb'); page.wait_for_selector('#scrPhoto:not([hidden])')
+    check(page.is_visible('#btnPhotoRead') and page.is_visible('#btnPhotoDelete'), 'photo viewer on the form: read and remove')
+    page.click('#btnPhotoRead'); page.wait_for_selector('#scrRead:not([hidden])')
+    page.wait_for_function("() => document.getElementById('readBusy').hidden && !document.getElementById('readTitle').textContent.startsWith('Reading')", timeout=300000)
+    check(page.text_content('#readDate') == 'Expires 15 Apr 2031', f'kept passport photo read again: {page.text_content("#readDate")}')
+    page.click('#btnReadUse'); page.click('#btnEditCancel')
+    if page.is_visible('#ask'): page.click('#askYes')
+    page.click('#btnHome')
 
     # 6. editing without saving asks first; Back goes back; deleting asks first
     page.click('.row-card:has-text("Gym")'); page.click('#btnEdit'); page.fill('#fNote', 'locker 12')

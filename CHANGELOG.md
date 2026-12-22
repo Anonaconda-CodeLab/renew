@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.4
+- Photos taken upside down or sideways: when nothing is found, Renew reads the photo all four ways round (smaller,
+  English only), and reads properly the way with clearly the most readable words (the owner's licence, 22 Dec 2026:
+  two good photos gave nothing, the text read as nonsense). A **Turn** button on the reading screen does it by hand.
+  The photo is kept the right way up. Reading details say when a photo was turned.
+- Tapping a photo on a card's form now offers **Read the date from this photo** as well as Remove (the owner: kept
+  photos could only be removed). Reading a kept photo again doesn't change the photo kept.
+- Photo tip: a plain surface of a different colour from the paper (dark for a light card).
+
 ## 0.1.3
 After the owner's tests with his Thai driving licence (22 Dec 2026):
 - When the expiry date read comes before the issue date, one digit of the year was probably misread: Renew now also

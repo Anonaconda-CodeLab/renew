@@ -200,7 +200,8 @@
     if (!isNew) for (const p of ed.photos) loadKept(p);
   }
   async function loadKept(p) {
-    try { const b = await store.photo(ed.id, p.pid); if (b) { p.url = URL.createObjectURL(new Blob([b], { type: 'image/jpeg' })); renderEditPhotos(); } }
+    // (0.1.4) the kept copy can be read again ("Read the date from this photo"); reading it doesn't change what is kept
+    try { const b = await store.photo(ed.id, p.pid); if (b) { p.blob = new Blob([b], { type: 'image/jpeg' }); p.key = 'k' + (++seq); p.url = URL.createObjectURL(p.blob); renderEditPhotos(); } }
     catch (e) { failed('Could not open a photo', e); }
   }
   function syncForm() {
@@ -281,9 +282,7 @@
     if (reading) openRead(added[0], true);
     for (const p of added) {
       try {
-        const d = await FlatbedWork.detect(p.key, p.blob);
-        Object.assign(p, { w: d.w, h: d.h, found: !!d.quad && RenewPage.usable(d.quad, d.w, d.h) });
-        p.quad = p.found ? d.quad : RenewPage.whole(d.w, d.h);
+        await findPage(p);
         await develop(p, reading);
       } catch (e) {
         ed.photos.splice(ed.photos.indexOf(p), 1);
@@ -298,6 +297,18 @@
       if (better && better !== rd.p) showRead(better);
     }
   }
+  // the page in the photo (src/page.js refuses outlines that make no sense: then the whole photo)
+  async function findPage(p) {
+    const d = await FlatbedWork.detect(p.key, p.blob);
+    Object.assign(p, { w: d.w, h: d.h, found: !!d.quad && RenewPage.usable(d.quad, d.w, d.h) });
+    p.quad = p.found ? d.quad : RenewPage.whole(d.w, d.h);
+  }
+  // read a photo's date: shown at once if it was read already, else read now (a kept photo: its page found first)
+  function readPhoto(p) {
+    if (p.read) { openRead(p, false); return; }
+    openRead(p, true);
+    (p.quad ? Promise.resolve() : findPage(p)).then(() => develop(p, true)).catch(readFailed);
+  }
   // flatten, read (with withText), redraw and clean
   async function develop(p, withText) {
     p.busy = true; if (ed) renderEditPhotos();
@@ -306,14 +317,35 @@
     let skew = 'auto';
     p.read = null;
     if (withText && ocrOk) {
-      const g = await FlatbedWork.render(p.key, p.blob, Object.assign({}, look, { skew, maxSide: READ_SIDE, out: 'pgm' }));
+      let g = await FlatbedWork.render(p.key, p.blob, Object.assign({}, look, { skew, maxSide: READ_SIDE, out: 'pgm' }));
       skew = g.skew;
       if (rd && rd.p === p) $('readMsg').textContent = 'Reading the text on this device. The first time takes longest.';
       // each pass's output is kept for "Reading details" (src/report.js) while the form is open
       const passes = [];
-      p.read = await D.fromPhoto(async (img, langs) => { const o = await FlatbedOcr.recognize(img, langs); passes.push({ langs, out: o }); return o; }, g.pgm, { order, today: today() });
+      const readAt = async gg => { passes.length = 0; return D.fromPhoto(async (img, langs) => { const o = await FlatbedOcr.recognize(img, langs); passes.push({ langs, out: o }); return o; }, gg.pgm, { order, today: today() }); };
+      p.read = await readAt(g);
+      // (0.1.4) nothing found: the photo may be turned (a card photographed sideways the other way, or upside down: the
+      // owner's licence, 22 Dec 2026). Each of the four ways round is read once, smaller and in English only, and the
+      // one with clearly the most readable words is read properly. Once per photo; "Turn" on the reading screen after.
+      if (!p.read.expiry && !p.read.lifelong && !p.probed) {
+        p.probed = true;
+        if (rd && rd.p === p) $('readMsg').textContent = 'No date yet: checking whether the photo is turned.';
+        const scores = [];
+        for (let t = 0; t < 4; t++) {
+          const s = await FlatbedWork.render(p.key, p.blob, Object.assign({}, look, { turns: t, skew: 'auto', maxSide: 1600, out: 'pgm' }));
+          scores.push(RenewPage.textScore(await FlatbedOcr.recognize(s.pgm, ['eng'])));
+        }
+        const t = RenewPage.bestTurn(scores, p.turns);
+        if (t !== p.turns) {
+          p.turns = t; look.turns = t;
+          if (rd && rd.p === p) $('readMsg').textContent = 'The photo was turned: reading it the right way up.';
+          g = await FlatbedWork.render(p.key, p.blob, Object.assign({}, look, { skew: 'auto', maxSide: READ_SIDE, out: 'pgm' }));
+          skew = g.skew;
+          p.read = await readAt(g);
+        }
+      }
       p.readW = g.w; p.readH = g.h;
-      p.report = RenewReport.make({ version: '{{VERSION}}', photo: { w: p.w, h: p.h }, found: p.found, page: { w: g.w, h: g.h }, skew: g.skew, passes, result: p.read, today: today() });
+      p.report = RenewReport.make({ version: '{{VERSION}}', photo: { w: p.w, h: p.h }, found: p.found, page: { w: g.w, h: g.h }, skew: g.skew, turns: p.turns, passes, result: p.read, today: today() });
       ocrIdle();
     }
     const j = await FlatbedWork.render(p.key, p.blob, Object.assign({}, look, { skew, maxSide: KEEP_SIDE, out: 'jpeg', quality: 0.85 }));
@@ -387,7 +419,7 @@
     $('readTitle').textContent = 'Reading the date…';
     $('readMsg').textContent = ocrOk ? 'Finding the page in the photo.' : '';
     $('readImg').removeAttribute('src');
-    for (const b of ['btnReadUse', 'btnReadLifelong', 'btnReadCorners']) $(b).hidden = true;
+    for (const b of ['btnReadUse', 'btnReadLifelong', 'btnReadCorners', 'btnReadTurn']) $(b).hidden = true;
     $('readChoices').hidden = true; $('readBox').hidden = true; $('readDetails').hidden = true; $('readDate').hidden = true;
     readBusy(!!busy);
     if (!busy) showRead(p);
@@ -405,6 +437,7 @@
     const r = p.read, opts = $('readOptions'); opts.textContent = '';
     const box = $('readBox'); box.hidden = true;
     $('btnReadCorners').hidden = false;
+    $('btnReadTurn').hidden = !p.blob;
     $('btnReadLifelong').hidden = true;
     let title, msg = '', legend = '', choices = [];
     if (!ocrOk) { title = 'Reading needs a newer browser'; msg = 'This browser can\'t run the text recognition. Type the date yourself.'; }
@@ -450,7 +483,7 @@
     // (0.1.3) the paper's edges weren't found and the reading isn't certain: cropping to the paper helps a lot (owner's
     // licence, 22 Dec 2026: unreadable on the whole photo, read after placing the corners)
     const cropHint = ocrOk && !p.found && !rd.choice;
-    if (cropHint) msg += ' Renew couldn\'t find the edges of the paper, so it read the whole photo. Tap "Adjust the page" and drag the corners onto the paper: it reads much better. Next time, hold the phone sideways for a card so it fills the photo, on a darker surface.';
+    if (cropHint) msg += ' Renew couldn\'t find the edges of the paper, so it read the whole photo. Tap "Adjust the page" and drag the corners onto the paper: it reads much better. Next time, hold the phone sideways for a card so it fills the photo, on a plain surface of a different colour from the paper (dark for a light card).';
     $('btnReadCorners').classList.toggle('primary', cropHint);
     $('readTitle').textContent = title;
     $('readMsg').textContent = msg;
@@ -486,6 +519,8 @@
   $('btnReadLifelong').onclick = () => { $('fLifelong').checked = true; ed.dirty = true; syncForm(); renderReminders(); rd = null; pop(); };
   $('btnReadSkip').onclick = () => { rd = null; pop(); $('fExpires').focus(); };
   $('btnReadCorners').onclick = () => openCorners(rd.p);
+  // turn the photo a quarter to the right and read it again (the corners turn with it)
+  $('btnReadTurn').onclick = () => { if (!rd || !rd.p.blob) return; rd.p.turns = (rd.p.turns + 1) % 4; rd.p.probed = true; openReadAgain(rd.p); };
   $('btnCopyReport').onclick = async () => {
     const t = $('readReport').textContent;
     try { await navigator.clipboard.writeText(t); toast('Copied. Paste it into your message.'); }
@@ -495,13 +530,9 @@
   // copy, so they aren't read again); without one, a photo is taken (Android: the phone's camera app) or chosen (in a
   // browser, phones offer the camera there too), added to the card and read
   $('btnFromPhoto').onclick = async () => {
-    const p = ed.photos.find(x => x.read && x.read.expiry) || ed.photos.find(x => x.read) || ed.photos.find(x => x.blob && !x.busy);
-    if (p) {
-      if (p.read) { openRead(p, false); return; }
-      openRead(p, true);
-      develop(p, true).catch(readFailed);
-      return;
-    }
+    const added = ed.photos.filter(x => !x.pid);   // photos added in this visit; kept ones are read from the viewer
+    const p = added.find(x => x.read && x.read.expiry) || added.find(x => x.read) || added.find(x => x.blob && !x.busy);
+    if (p) { readPhoto(p); return; }
     if (!NATIVE) { $('fileRead').click(); return; }
     try { const got = nativeFiles(await RenewNative.takePhoto()); if (got.length) addPhotos(got, true); } catch (e) { failed('Could not take the photo', e); }
   };
@@ -568,7 +599,7 @@
   }
   function openReadAgain(p) {
     $('readTitle').textContent = 'Reading the date…'; $('readMsg').textContent = ''; $('readChoices').hidden = true; $('readBox').hidden = true; $('readDate').hidden = true;
-    for (const b of ['btnReadUse', 'btnReadLifelong', 'btnReadCorners']) $(b).hidden = true;
+    for (const b of ['btnReadUse', 'btnReadLifelong', 'btnReadCorners', 'btnReadTurn']) $(b).hidden = true;
     readBusy(true);
     develop(p, true).catch(readFailed);
   }
@@ -666,9 +697,12 @@
   function openPhoto(p) {
     viewing = p;
     $('photoImg').src = p.url;
-    $('btnPhotoDelete').hidden = !ed || !ed.photos.includes(p);
+    const editing = !!ed && ed.photos.includes(p);
+    $('btnPhotoDelete').hidden = !editing;
+    $('btnPhotoRead').hidden = !editing || !p.blob || !ocrOk || $('fLifelong').checked;
     go('scrPhoto');
   }
+  $('btnPhotoRead').onclick = () => { const p = viewing; if (!p) return; viewing = null; pop(); readPhoto(p); };
   $('btnPhotoDelete').onclick = async () => {
     if (!ed || !viewing || !(await ask('Remove this photo from the card? (It is removed when you save.)', 'Remove'))) return;
     const p = viewing, i = ed.photos.indexOf(p);

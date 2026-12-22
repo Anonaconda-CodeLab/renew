@@ -32,3 +32,15 @@ test('degenerate, crossed, tiny and broken outlines are refused', () => {
   assert.equal(P.usable([[0, 0], [1, 0], [1, 1]], W, H), false);
   assert.equal(P.usable(P.whole(W, H), 0, H), false);
 });
+
+test('0.1.4: which way a photo is turned, from how readable the text is', () => {
+  const w = (text, conf) => ({ text, conf });
+  assert.equal(P.textScore({ words: [w('Expiry', 91), w('Date', 88), w('30', 95), w('Sep', 70), w('2029', 59), w('ab', 99), w('~~~', 99), w('วันหมดอายุ', 80)] }), 4);
+  assert.equal(P.textScore(null), 0);
+  // the specimens: right way up 14, turned 0, upside down 6, turned back 1
+  assert.equal(P.bestTurn([14, 0, 6, 1], 0), 0, 'already right');
+  assert.equal(P.bestTurn([1, 0, 14, 6], 0), 2, 'upside down: turned round');
+  assert.equal(P.bestTurn([3, 5, 4, 2], 0), 0, 'nothing clearly better: left alone');
+  assert.equal(P.bestTurn([4, 7, 0, 0], 0), 0, 'not twice as good: left alone');
+  assert.equal(P.bestTurn([0, 0, 0, 9], 1), 3);
+});

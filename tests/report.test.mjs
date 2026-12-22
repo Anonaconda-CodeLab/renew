@@ -25,7 +25,7 @@ test('the summary holds nothing personal and says what was read', () => {
   const s = R.make({ version: '0.1.1', photo: { w: 4000, h: 3000 }, found: true, page: { w: 3000, h: 2100 }, skew: 0.4,
     passes: [{ langs: ['eng'], out }], result, today: '2026-12-21' });
   for (const x of secrets) assert.ok(!s.includes(x), `"${x}" is not in the summary`);
-  assert.match(s, /Photo 4000×3000; page edge found; page read at 3000×2100, turned 0\.4°/);
+  assert.match(s, /Photo 4000×3000; page edge found; page read at 3000×2100, straightened 0\.4°/);
   assert.match(s, /Date of Expiry 99 March 9999 {2}\[dates: future\]/);
   assert.match(s, /Date of Birth 99 March 9999 {2}\[dates: over 15 years ago\]/);
   assert.match(s, /\[machine-readable\? 44 chars, \d+ <; checks: (both pass|expiry only|none pass)\]/);
