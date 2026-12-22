@@ -479,4 +479,34 @@ public class RenewPlugin extends Plugin {
         r.put("allowed", RenewReminders.allowed(getContext()));
         call.resolve(r);
     }
+
+    /** Android 11 and later take permissions away from apps not opened for a few months and may put them to sleep
+        ("Pause app activity if unused"), which would stop the reminders without a word. paused: whether that is on
+        for Renew (false where Android has no such setting). */
+    @PluginMethod
+    public void pauseStatus(PluginCall call) {
+        JSObject r = new JSObject();
+        boolean on = false;
+        if (Build.VERSION.SDK_INT >= 30) {
+            try { on = !getContext().getPackageManager().isAutoRevokeWhitelisted(); } catch (Exception e) { on = false; }
+        }
+        r.put("paused", on);
+        call.resolve(r);
+    }
+
+    /** Opens the page in Android's settings where "Pause app activity if unused" is switched off for Renew. */
+    @PluginMethod
+    public void openPauseSettings(PluginCall call) {
+        if (Build.VERSION.SDK_INT < 30) { call.resolve(); return; }
+        try {
+            Intent i = new Intent(Intent.ACTION_AUTO_REVOKE_PERMISSIONS, Uri.fromParts("package", getContext().getPackageName(), null));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+        } catch (Exception e) {
+            Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getContext().getPackageName(), null));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+        }
+        call.resolve();
+    }
 }

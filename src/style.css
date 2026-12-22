@@ -326,3 +326,4 @@ input[type=date].text-in{font-family:var(--f-sans);min-height:44px}
 .found-date{margin:0;font-size:26px;font-weight:750;font-stretch:88%;text-align:center;font-variant-numeric:tabular-nums}
 .warn-note{margin:0;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--med) 14%,transparent);font-size:13.5px;line-height:1.45}
 #readImg.turning{transform:rotate(90deg) scale(.7);transition:transform .2s ease}
+.pause-how{display:block;margin-top:6px;color:var(--muted);font-size:12.5px}

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1
+- Fixed: a reminder falling on the day Renew's daily check was first set up never came (the first check counted that
+  day as already done; the owner's test, 22 Dec 2026). It now counts from the day before.
+- Settings → Reminders warns when Android's "Pause app activity if unused" is on for Renew (Android 11 and later take
+  permissions away from apps not opened for a few months and may stop them, which would stop the reminders), with a
+  button to the page where it is switched off.
+
 ## 0.2.0
 Step 5, the reminders. Renew is now Android-only (owner's decision, 22 Dec 2026): reminders can't work in a browser.
 - A daily check, at 9:00 by default (Settings → Reminders, changeable): when a reminder day has come for any card, one

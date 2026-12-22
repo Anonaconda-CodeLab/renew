@@ -174,6 +174,7 @@
       <p class="dev-meta" style="margin:0">Once a day {{APP_NAME}} checks your cards and shows one notification when something is due: "{{APP_NAME}}: 1 reminder". It never shows a card's name, not even on the lock screen. If the phone was off, the reminder comes the next time it's on.</p>
       <label class="field">Time of the daily check<input id="remTime" type="time" class="text-in" value="09:00" step="60"></label>
       <p class="warn-note" id="notifyOff" hidden>Notifications are off for {{APP_NAME}}, so reminders can't be shown. <button class="btn small" id="btnAllowNotify" type="button">Allow notifications</button></p>
+      <p class="warn-note" id="pauseOn" hidden>Android may pause {{APP_NAME}} if you don't open it for a few months, which would stop the reminders. <button class="btn small" id="btnPauseOff" type="button">Turn off pausing</button><small class="pause-how">In the page that opens, switch off "Pause app activity if unused" (or "Remove permissions if app isn't used").</small></p>
       <div class="acts-row"><button class="btn" id="btnTestReminder" type="button">Send a test reminder</button></div>
     </div>
     <div class="card">

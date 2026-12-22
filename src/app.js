@@ -782,7 +782,11 @@
   async function showNotifyState() {
     if (!NATIVE) return;
     try { const st = await RenewNative.notifyStatus(); $('notifyOff').hidden = !!st.allowed; } catch (e) { console.error(e); }
+    // (0.2.1) Android's "Pause app activity if unused" would stop the reminders of an app opened only now and then
+    try { const ps = await RenewNative.pauseStatus(); $('pauseOn').hidden = !ps.paused; } catch (e) { console.error(e); }
   }
+  // back from Android's settings: show what changed
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && nav[nav.length - 1] === 'scrSettings') showNotifyState(); });
   const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
   $('remTime').addEventListener('change', async () => {
     const [h, m] = ($('remTime').value || '09:00').split(':').map(Number);
@@ -799,6 +803,7 @@
       showNotifyState();
     } catch (e) { failed('Could not ask', e); }
   };
+  $('btnPauseOff').onclick = () => { RenewNative.openPauseSettings().catch(e => failed('Could not open the settings', e)); };
   $('btnTestReminder').onclick = async () => {
     try {
       const st = await RenewNative.testReminder();

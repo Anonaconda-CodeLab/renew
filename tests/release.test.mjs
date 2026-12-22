@@ -146,6 +146,7 @@ test('0.2.0: the reminder notification shows no names, and the daily check is in
   assert.match(R, /setContentText\("Open Renew to see what's due\."\)/);
   assert.ok(!/setStyle|BigText|addLine|InboxStyle/.test(R), 'nothing more than the count');
   assert.match(R, /setAndAllowWhileIdle\(AlarmManager\.RTC_WAKEUP/);
+  assert.match(R, /if \(!prefs\(c\)\.contains\("last"\)\) e\.putString\("last", yesterday\(\)\);/, 'a reminder on the day Renew is set up still comes (0.2.1)');
   assert.ok(!/setExact/.test(R), 'no exact alarm');
   const B = r('mobile/android/app/src/main/java/com/anonacondacodelab/renew/RenewBootReceiver.java');
   assert.match(B, /RenewReminders\.schedule\(context\)/); assert.ok(!/check\(/.test(B), 'a restart only sets the alarm');

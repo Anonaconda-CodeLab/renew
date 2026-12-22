@@ -70,6 +70,8 @@ const RenewNative = NATIVE ? {
   notifyStatus: () => nativeCall('Renew', 'notifyStatus'),     // { allowed, asked }
   requestNotify: () => nativeCall('Renew', 'requestNotify'),   // asks once (Android 13 and later); { allowed, asked }
   testReminder: () => nativeCall('Renew', 'testReminder'),
+  pauseStatus: () => nativeCall('Renew', 'pauseStatus'),           // { paused }: "Pause app activity if unused" is on
+  openPauseSettings: () => nativeCall('Renew', 'openPauseSettings'),
   openUrl: url => nativeCall('Renew', 'openUrl', { url })
 } : null;
 

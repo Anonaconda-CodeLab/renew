@@ -85,6 +85,10 @@ The first time you save a card with reminders, Android may ask whether Renew may
 **Allow**. If you chose otherwise, **Settings** shows a button to allow them, and **Send a test reminder** shows what a
 reminder looks like. The check's time is approximate: Android may run it a little later to save battery.
 
+Android pauses apps you haven't opened for a few months ("Pause app activity if unused"), and a paused app can't
+remind you. Renew is an app you may open only now and then, so if that's on for Renew, **Settings** says so: tap **Turn
+off pausing** and switch it off in the page that opens.
+
 ## Add to a calendar
 
 **Add to calendar** on a card's page, or **Add all cards to a calendar** in **Settings**, makes a calendar file with

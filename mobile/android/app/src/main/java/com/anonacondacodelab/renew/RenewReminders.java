@@ -39,17 +39,20 @@ final class RenewReminders {
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
 
     static String today() { return iso(Calendar.getInstance()); }
+    static String yesterday() { Calendar k = Calendar.getInstance(); k.add(Calendar.DAY_OF_MONTH, -1); return iso(k); }
     static String iso(Calendar k) {
         SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
         f.setTimeZone(k.getTimeZone());
         return f.format(k.getTime());
     }
 
-    /** The schedule from the page; minutes: the time of day for the check. A first schedule counts from today, so
-        reminders that fell before the app was set up don't all arrive at once. */
+    /** The schedule from the page; minutes: the time of day for the check. A first schedule counts from yesterday, so
+        today's reminders come at today's check but reminders that fell before the app was set up don't all arrive at
+        once. (0.2.0 counted from today, so a reminder on the day Renew was set up never came: the owner's test,
+        22 Dec 2026.) */
     static void store(Context c, String days, int minutes) {
         SharedPreferences.Editor e = prefs(c).edit().putString("days", days).putInt("time", minutes);
-        if (!prefs(c).contains("last")) e.putString("last", today());
+        if (!prefs(c).contains("last")) e.putString("last", yesterday());
         e.apply();
         schedule(c);
     }
