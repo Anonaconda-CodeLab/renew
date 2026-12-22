@@ -223,3 +223,15 @@ test('0.1.1: machine-readable lines with stray marks, or with only the expiry ch
   // both checks failing: nothing
   assert.equal(find(['P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<', line2.replace('7408122F', '7408125F').replace('1204159', '1204158')]).expiry, null);
 });
+
+test('0.1.2: a passport date read from the machine-readable lines is marked where it is printed on the page', () => {
+  const at = (t, li) => t.split(' ').map((w, k) => ({ text: w, x: k * 120, y: li * 60, w: 100, h: 40, conf: 80, line: li }));
+  const words = ['Date of expiry', '15 APR/AVR 2031', 'P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<',
+    'L898902C36UTO7408122F3104150ZE184226B<<<<<10'].flatMap(at);
+  const x = find({ words }).expiry;
+  assert.equal(x.source, 'mrz'); assert.equal(x.printed, true);
+  assert.equal(x.box.y, 60, 'the box is on the printed date'); assert.equal(x.mrzBox.y, 180);
+  // without the printed date, the machine-readable line stays marked
+  const y = find({ words: words.filter(w => w.line !== 1) }).expiry;
+  assert.equal(y.printed, undefined); assert.equal(y.box.y, 180);
+});

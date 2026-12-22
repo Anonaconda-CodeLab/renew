@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.2
+- Passports: when the expiry date read from the machine-readable lines is also printed on the page ("Date of
+  expiry … 15 APR 2031"), Renew marks the printed date and says the two match, instead of marking the lines at the
+  bottom (the owner, 22 Dec 2026: it looked as if the printed date was ignored).
+- The reading screen shows the date found in large type just above "Use this date", and the photo is kept shorter,
+  so the date can't scroll out of sight on a tall photo (it was only in the sentence at the top).
+- Settings → "Save as a spreadsheet (CSV)": one row per card with its name, whose it is, kind, dates, days left,
+  status, repeats and reminder days. Never numbers, notes or photos (owner's decision). Text a spreadsheet would run
+  as a formula is made harmless; Thai names open correctly (UTF-8 with a byte-order mark).
+
 ## 0.1.1
 After the owner's first tries with his own papers (a passport, a Thai driving licence, a Thai ID card):
 - Renew no longer offers a date that has already passed as "Expiry date found": it asks you to confirm it. A date more

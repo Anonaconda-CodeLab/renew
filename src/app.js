@@ -383,7 +383,7 @@
     $('readMsg').textContent = ocrOk ? 'Finding the page in the photo.' : '';
     $('readImg').removeAttribute('src');
     for (const b of ['btnReadUse', 'btnReadLifelong', 'btnReadCorners']) $(b).hidden = true;
-    $('readChoices').hidden = true; $('readBox').hidden = true; $('readDetails').hidden = true;
+    $('readChoices').hidden = true; $('readBox').hidden = true; $('readDetails').hidden = true; $('readDate').hidden = true;
     readBusy(!!busy);
     if (!busy) showRead(p);
   }
@@ -411,7 +411,9 @@
         Object.assign(box.style, { left: x.box.x * k + '%', top: x.box.y * kh + '%', width: x.box.w * k + '%', height: x.box.h * kh + '%' });
         box.hidden = false;
       }
-      const where = x.source === 'mrz' ? 'in the machine-readable lines at the bottom' : 'next to its label';
+      const where = x.source !== 'mrz' ? 'next to its label' : x.printed
+        ? 'as printed on the page (marked); the machine-readable lines at the bottom say the same'
+        : 'in the machine-readable lines at the bottom (marked), which carry their own check digits';
       if (choices.length === 1 && doubts.length) {
         // one reading, but not a certain one (0.1.1): the person confirms it with a tap
         title = 'Is this the expiry date?';
@@ -448,12 +450,16 @@
     for (const c of choices) {
       const l = el('label', 'check'), i = el('input'), s = el('span');
       i.type = 'radio'; i.name = 'readPick'; i.value = c.date;
-      i.onchange = () => { rd.choice = c.date; $('btnReadUse').hidden = false; };
+      i.onchange = () => { rd.choice = c.date; $('btnReadUse').hidden = false; $('readDate').hidden = false; $('readDate').textContent = `Expires ${fmt(c.date)}`; };
       s.append(el('b', '', fmt(c.date)));
       if (c.label) s.append(el('small', '', { issue: 'Issue date', expiry: 'Expiry', period: 'Period', 'range-end': 'End of a period' }[c.label] || ''));
       l.append(i, s); opts.append(l);
     }
     $('btnReadUse').hidden = !rd.choice;
+    // (0.1.2) the date itself, large, just above the buttons: on a tall photo the sentence at the top had scrolled
+    // out of sight by the time the person reached "Use this date" (owner's passport, 22 Dec 2026)
+    $('readDate').hidden = !rd.choice;
+    $('readDate').textContent = rd.choice ? `Expires ${fmt(rd.choice)}` : '';
   }
   $('btnReadUse').onclick = () => {
     if (!rd || !rd.choice) return;
@@ -551,7 +557,7 @@
     openReadAgain(p);
   }
   function openReadAgain(p) {
-    $('readTitle').textContent = 'Reading the date…'; $('readMsg').textContent = ''; $('readChoices').hidden = true; $('readBox').hidden = true;
+    $('readTitle').textContent = 'Reading the date…'; $('readMsg').textContent = ''; $('readChoices').hidden = true; $('readBox').hidden = true; $('readDate').hidden = true;
     for (const b of ['btnReadUse', 'btnReadLifelong', 'btnReadCorners']) $(b).hidden = true;
     readBusy(true);
     develop(p, true).catch(readFailed);
@@ -663,6 +669,19 @@
     order = r.value;
     try { await store.setSetting('order', order); } catch (e) { failed('Could not save the setting', e); }
   });
+
+  // the dates as a spreadsheet (src/export.js): Android's "save as" screen, or the browser's download
+  $('btnCsv').onclick = async () => {
+    try {
+      const cards = await store.cards();
+      if (!cards.length) { toast('There are no cards to export yet.'); return; }
+      const name = RenewExport.fileName(today()), bytes = new TextEncoder().encode(RenewExport.csv(cards, today()));
+      if (NATIVE) { const r = await RenewNative.saveFile(name, bytes, 'text/csv'); if (r.saved) toast('Saved.'); return; }
+      const url = URL.createObjectURL(new Blob([bytes], { type: 'text/csv' })), a = el('a');
+      a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch (e) { failed('Could not save the file', e); }
+  };
 
   // ---------- gentle donation request (same as the studio's other apps) ----------
   // Each card added or renewed counts as one use. At 5, 15 and 40 uses a card appears on the home screen; "Not now"

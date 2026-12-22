@@ -241,6 +241,14 @@ const RenewDates = (() => {
     if (mrz) {
       result.expiry = Object.assign(mrz, { options: [mrz.date], ambiguous: false, box: boxOf(lines[mrz.line], mrz.start, mrz.end) });
       if (mrz.date < todayIso) result.expiry.doubts = (mrz.doubts || []).concat(['past']);
+      // (0.1.2) the same date printed on the page ("15 APR/AVR 2031"): marked there instead, where the person can
+      // compare it, and said to match (the owner found the mark on the machine-readable lines confusing, 22 Dec 2026)
+      for (let li = 0; li < lines.length; li++) {
+        if (li === mrz.line) continue;
+        const d = datesIn(lines[li].text, order).find(x => x.options.includes(mrz.date) && x.worded);
+        const box = d && boxOf(lines[li], d.start, d.end);
+        if (box) { Object.assign(result.expiry, { printed: true, mrzBox: result.expiry.box, box }); break; }
+      }
       return result;
     }
 

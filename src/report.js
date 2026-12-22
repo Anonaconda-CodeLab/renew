@@ -57,7 +57,7 @@ const RenewReport = (() => {
     const res = i.result;
     r.push('');
     if (!res) r.push('Result: not read');
-    else if (res.expiry) r.push(`Result: expiry from ${res.expiry.source}, ${when(res.expiry.date, today)}; ${res.expiry.options.length} reading(s)` + (res.expiry.doubts ? `; doubts: ${res.expiry.doubts.join(', ')}` : '') + (res.expiry.kind ? `; ${res.expiry.kind}` : ''));
+    else if (res.expiry) r.push(`Result: expiry from ${res.expiry.source}, ${when(res.expiry.date, today)}; ${res.expiry.options.length} reading(s)` + (res.expiry.doubts ? `; doubts: ${res.expiry.doubts.join(', ')}` : '') + (res.expiry.kind ? `; ${res.expiry.kind}` : '') + (res.expiry.printed ? '; matches the printed date' : ''));
     else r.push(`Result: no expiry; ${res.lifelong ? 'lifelong; ' : ''}${res.candidates.length} other date(s) on the page` + (res.candidates.length ? ` (${res.candidates.map(c => (c.label || 'no label') + ' ' + when(c.date, today)).join(', ')})` : ''));
     return r.join('\n');
   }

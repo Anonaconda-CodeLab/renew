@@ -60,6 +60,10 @@ date. The old date is kept in the card's history. To add a photo of the new pape
 Open **About, help and settings** (the ⓘ button) → **Settings** to say whether your papers write dates day first
 (31/12/2027) or month first (12/31/2027). Renew uses this when reading photos and to show dates.
 
+**Export the dates** saves a spreadsheet file (CSV) with one row per card: its name, whose it is, kind, issue and
+expiry dates, days left, status, how often it repeats and its reminder days. It never holds document numbers, notes or
+photos, so it's safe to keep or send.
+
 ## Privacy
 
 - **Nothing leaves your device.** Renew can't connect to the internet: the web version's security policy blocks every

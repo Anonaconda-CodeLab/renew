@@ -110,19 +110,20 @@
   <section id="scrRead" class="screen" hidden>
     <div class="intro"><h1 id="readTitle">Reading the date…</h1><p id="readMsg" aria-live="polite"></p></div>
     <div class="stage look read-stage" id="readStage"><div class="img-wrap"><img id="readImg" alt="The photo, flattened"><div class="found-box" id="readBox" hidden></div></div><div class="busy-veil" id="readBusy"><i></i></div></div>
+    <p class="found-date" id="readDate" hidden></p>
     <fieldset class="card choices" id="readChoices" hidden><legend id="readLegend">Which is the expiry date?</legend><div id="readOptions"></div></fieldset>
-    <details class="card read-details" id="readDetails" hidden>
-      <summary>Reading details (for testing)</summary>
-      <p class="dev-meta">What the text recognition read, with no names, numbers or dates: letters are shown as A, a or ก and digits as 9; only words such as "Date of Expiry" and month names are kept. Copy it and paste it into your message to the studio.</p>
-      <pre id="readReport" translate="no"></pre>
-      <div class="acts-row"><button class="btn small" id="btnCopyReport">Copy</button></div>
-    </details>
     <div class="acts-row" id="readActs">
       <button class="btn primary" id="btnReadUse" hidden>Use this date</button>
       <button class="btn" id="btnReadLifelong" hidden>Never expires</button>
       <button class="btn" id="btnReadCorners" hidden>Adjust the page</button>
       <button class="btn" id="btnReadSkip">Type it myself</button>
     </div>
+    <details class="card read-details" id="readDetails" hidden>
+      <summary>Reading details (for testing)</summary>
+      <p class="dev-meta">What the text recognition read, with no names, numbers or dates: letters are shown as A, a or ก and digits as 9; only words such as "Date of Expiry" and month names are kept. Copy it and paste it into your message to the studio.</p>
+      <pre id="readReport" translate="no"></pre>
+      <div class="acts-row"><button class="btn small" id="btnCopyReport">Copy</button></div>
+    </details>
   </section>
 
   <!-- CORNERS: place the page's corners by hand -->
@@ -170,6 +171,11 @@
       <label class="check"><input type="radio" name="order" value="mdy"><span><b>Month first</b><small>March 4, 2027: the United States</small></span></label>
       <p class="dev-meta" style="margin:0">{{APP_NAME}} uses this when it reads dates from photos, and to show dates. When a date could be read either way, it asks.</p>
     </fieldset>
+    <div class="card">
+      <h2 style="margin:0;font-size:17px">Export the dates</h2>
+      <p class="dev-meta" style="margin:0">A spreadsheet file (CSV) with one row per card: name, whose it is, kind, the dates, days left and reminder days. It never holds numbers, notes or photos, so it is safe to keep or send; those stay in {{APP_NAME}}.</p>
+      <div class="acts-row"><button class="btn" id="btnCsv">Save as a spreadsheet (CSV)</button></div>
+    </div>
     <div class="acts-row"><button class="btn" id="btnSettingsBack">Back</button></div>
   </section>
 
@@ -177,7 +183,7 @@
   <section id="scrAbout" class="screen" hidden>
     <div class="intro"><h1>About and help</h1></div>
     <div class="links">
-      <button class="row-btn" id="btnSettings"><span>Settings<small>How dates are written</small></span><span class="chev">›</span></button>
+      <button class="row-btn" id="btnSettings"><span>Settings<small>How dates are written; export the dates</small></span><span class="chev">›</span></button>
       <button class="row-btn" id="btnHelp"><span>User manual<small>Adding papers, reminders, privacy and backups</small></span><span class="chev">›</span></button>
       <button class="row-btn" id="btnLicences"><span>Licences<small>The components built into {{APP_NAME}} and their licences</small></span><span class="chev">›</span></button>
     </div>

@@ -46,7 +46,10 @@ function rough(pgm) {
 test('passport (specimen): the machine-readable lines give the expiry, with their place on the photo', () => {
   const e = read(picture('passport-specimen'), ['eng']).expiry;
   assert.equal(e.date, '2031-04-15'); assert.equal(e.source, 'mrz'); assert.equal(e.kind, 'passport');
-  assert.ok(e.box && e.box.y > 700 && e.box.w > 600, JSON.stringify(e.box));
+  // 0.1.2: marked where the date is printed, which matches; the machine-readable line's place is kept too
+  assert.equal(e.printed, true);
+  assert.ok(e.mrzBox && e.mrzBox.y > 700 && e.mrzBox.w > 600, JSON.stringify(e.mrzBox));
+  assert.ok(e.box && e.box.y < e.mrzBox.y && e.box.w < e.mrzBox.w, JSON.stringify(e.box));
 });
 
 test('passport (specimen), photographed roughly: still read', () => {
