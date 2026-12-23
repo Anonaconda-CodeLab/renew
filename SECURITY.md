@@ -56,10 +56,34 @@
   in the same transaction. An encrypted backup brings its own lock, replacing the phone's passphrase (or setting one on
   a phone without). Renew says which of these will happen in the question it asks before restoring.
 
+- **Unlocking with the fingerprint or the phone's PIN (0.4.0, as agreed with operations in
+  `claude/renew-question-fingerprint-unlock.md`):** off by default, offered only with a passphrase. The data key is then
+  wrapped twice: by the passphrase (unchanged, the master, and the only key for backups) and by an AES-256-GCM key in
+  the Android Keystore (`RenewKeystore.java`) that cannot be exported and is usable only for one operation after a
+  check through Android's BiometricPrompt with a CryptoObject: on Android 11 and later a strong biometric or the phone's
+  PIN, pattern or password (`setUserAuthenticationParameters(0, AUTH_BIOMETRIC_STRONG | AUTH_DEVICE_CREDENTIAL)`); on
+  Android 7 to 10 a strong biometric only, per use, and not offered without one (never a key that stays usable for a
+  while). The key is invalidated when fingerprints are added or removed (`setInvalidatedByBiometricEnrollment`) and
+  when the screen lock is removed, can't be used while the phone is locked (`setUnlockedDeviceRequired`, Android 9+),
+  and lives in StrongBox where there is one, otherwise the TEE. Turning it on asks for the passphrase; the raw data key
+  is taken from the lock once, crosses to Android as base64, is wrapped after the prompt, and the byte arrays are zeroed
+  on both sides (a JavaScript or Java string can't be zeroed; they are dropped at once). Unlocking reverses this; the
+  page checks the key against a known value encrypted with the data key (`keycheck`) before using it, so a key from
+  before a restore can never be used on the restored data. Restoring a backup, "Delete everything" and removing the
+  passphrase delete the Keystore key and the wrapped copy; changing the passphrase keeps them. When Android has thrown
+  the key away, Renew turns it off, says why and asks for the passphrase. Nothing about it is logged, and Android's
+  error texts are not passed on. **The trade-off**, said in Settings: anyone who knows the phone's PIN, or can use the
+  owner's finger, can then open Renew. On Android 11 and later the prompt can't have a button of Renew's own (Android
+  doesn't allow one with the PIN option), so cancelling it is the way back to the passphrase field.
+
 ## Android app
 - **Screen marked secure** (`FLAG_SECURE`): screenshots, screen recordings and casting of Renew come out black, and
   its recent-apps preview is blank.
-- **Two permissions, both for the reminders (0.2.0):** Notifications, to show the daily reminder, and run at
+- **Four permissions:** the two below for the reminders, and (0.4.0) "use biometric hardware" and "use fingerprint
+  hardware" (`USE_BIOMETRIC`, `USE_FINGERPRINT`), which AndroidX Biometric adds so Renew can show Android's fingerprint
+  prompt; they are normal permissions, granted at install, and give Renew no access to fingerprints themselves (only
+  Android's yes or no). Every APK build checks the exact list.
+- **The reminders' two permissions (0.2.0):** Notifications, to show the daily reminder, and run at
   start-up, to set the daily check's alarm again after a restart. The notification shows only a count ("Renew: 1
   reminder"), never a name, and the schedule the page hands to Android (`RenewCards.schedule`) holds only days and card
   numbers. The check uses an inexact alarm (no exact-alarm permission). The only exported receiver acts on system

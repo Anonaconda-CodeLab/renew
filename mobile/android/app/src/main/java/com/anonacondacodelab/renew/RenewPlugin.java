@@ -1,5 +1,5 @@
 // Copyright (C) 2026 Anonaconda Code Lab · SPDX-License-Identifier: GPL-3.0-or-later
-// Adapted from Flatbed's FlatbedPlugin.java (1.0.4, commit 1920e0e); the reminder methods at the end are Renew's own.
+// Adapted from Flatbed's FlatbedPlugin.java (1.0.4, commit 1920e0e); the reminder, copy and unlock methods at the end are Renew's own.
 package com.anonacondacodelab.renew;
 
 import android.Manifest;
@@ -22,6 +22,10 @@ import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.util.Base64;
 import androidx.activity.result.ActivityResult;
+import androidx.annotation.NonNull;
+import androidx.biometric.BiometricPrompt;
+import androidx.core.content.ContextCompat;
+import androidx.fragment.app.FragmentActivity;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -39,6 +43,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import javax.crypto.Cipher;
 
 /** Native stand-ins for what Android's WebView lacks: taking a photo with the phone's own camera app, picking photos
     (and, later, a backup file), saving files, sharing them, and receiving photos shared to the app. Nothing here uses
@@ -546,5 +551,123 @@ public class RenewPlugin extends Plugin {
             else cm.setPrimaryClip(ClipData.newPlainText("", ""));
         }, 60_000L);
         call.resolve();
+    }
+
+    // ---------- fingerprint / phone-PIN unlock (0.4.0; RenewKeystore.java, src/quick.js) ----------
+    // Answers never carry key material or Android's error text; only the unlock's own answer carries the data key.
+
+    /** available: the phone can do it now; mode: "both" (fingerprint or phone PIN, Android 11+) or "fingerprint"
+        (Android 7-10); enabled: it is turned on. */
+    @PluginMethod
+    public void unlockStatus(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("available", RenewKeystore.available(getContext()));
+        r.put("mode", Build.VERSION.SDK_INT >= 30 ? "both" : "fingerprint");
+        r.put("enabled", RenewKeystore.enabled(getContext()));
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void unlockDisable(PluginCall call) {
+        RenewKeystore.disable(getContext());
+        call.resolve();
+    }
+
+    /** Turning it on: the page sends the data key (base64), once, after asking for the passphrase. The prompt asks
+        for the fingerprint or the phone's PIN; on yes the key is wrapped and kept. Answers: ok | cancelled | passphrase
+        | lockout | error (anything but ok leaves it off). */
+    @PluginMethod
+    public void unlockEnable(PluginCall call) {
+        final String raw = call.getString("key", "");
+        if (raw.isEmpty() || raw.length() > 100) { answer(call, "error"); return; }
+        final Cipher c;
+        try { c = RenewKeystore.startEnable(getContext()); }
+        catch (Exception e) { RenewKeystore.disable(getContext()); answer(call, "error"); return; }
+        prompt(call, c, "Unlock with fingerprint", Build.VERSION.SDK_INT >= 30
+                ? "To turn it on, use your fingerprint or your phone's PIN, pattern or password."
+                : "To turn it on, use your fingerprint.", "Not now", authorised -> {
+            try { RenewKeystore.finishEnable(getContext(), authorised, raw); answer(call, "ok"); }
+            catch (Exception e) { RenewKeystore.disable(getContext()); answer(call, "error"); }
+        });
+    }
+
+    /** Unlocking: the prompt, then the data key (base64) for the page, which checks it before using it. Answers:
+        key | off (not turned on) | invalidated (Android threw the key away: turned off here) | passphrase | cancelled
+        | lockout | error. */
+    @PluginMethod
+    public void unlockOpen(PluginCall call) {
+        final Cipher c;
+        try { c = RenewKeystore.startOpen(getContext()); }
+        catch (RenewKeystore.Invalidated e) { RenewKeystore.disable(getContext()); answer(call, "invalidated"); return; }
+        catch (Exception e) { answer(call, "error"); return; }
+        if (c == null) { answer(call, "off"); return; }
+        prompt(call, c, "Open Renew", Build.VERSION.SDK_INT >= 30
+                ? "Use your fingerprint or your phone's PIN, pattern or password."
+                : "Use your fingerprint.", "Use passphrase instead", authorised -> {
+            try {
+                JSObject r = new JSObject();
+                r.put("key", RenewKeystore.finishOpen(getContext(), authorised));
+                call.resolve(r);
+            } catch (RenewKeystore.Invalidated e) { RenewKeystore.disable(getContext()); answer(call, "invalidated"); }
+            catch (Exception e) { answer(call, "error"); }
+        });
+    }
+
+    private interface Authorised { void run(Cipher c); }
+
+    private static void answer(PluginCall call, String what) {
+        JSObject r = new JSObject();
+        r.put(what, true);
+        call.resolve(r);
+    }
+
+    /** Android's own prompt with the Cipher as its CryptoObject, so the key is usable only after this check. Android 11
+        and later also take the phone's PIN, pattern or password; there Android doesn't allow a button of Renew's own,
+        so cancelling (Back, or tapping outside) goes back to the passphrase on the page. Android 7-10 show
+        `negative` as the button. */
+    private void prompt(PluginCall call, Cipher c, String title, String subtitle, String negative, Authorised then) {
+        final FragmentActivity act = getActivity();
+        if (act == null) { answer(call, "error"); return; }
+        act.runOnUiThread(() -> {
+            BiometricPrompt.PromptInfo.Builder info = new BiometricPrompt.PromptInfo.Builder()
+                .setTitle(title).setSubtitle(subtitle)
+                .setAllowedAuthenticators(RenewKeystore.authenticators())
+                .setConfirmationRequired(false);
+            if (Build.VERSION.SDK_INT < 30) info.setNegativeButtonText(negative);
+            final boolean[] done = { false };
+            BiometricPrompt bp = new BiometricPrompt(act, ContextCompat.getMainExecutor(act), new BiometricPrompt.AuthenticationCallback() {
+                @Override
+                public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult result) {
+                    if (done[0]) return;
+                    done[0] = true;
+                    BiometricPrompt.CryptoObject co = result.getCryptoObject();
+                    Cipher ok = co == null ? null : co.getCipher();
+                    if (ok == null) { answer(call, "error"); return; }
+                    then.run(ok);
+                }
+                @Override
+                public void onAuthenticationError(int code, @NonNull CharSequence ignored) {
+                    if (done[0]) return;
+                    done[0] = true;
+                    switch (code) {
+                        case BiometricPrompt.ERROR_NEGATIVE_BUTTON: answer(call, "passphrase"); break;
+                        case BiometricPrompt.ERROR_USER_CANCELED:
+                        case BiometricPrompt.ERROR_CANCELED: answer(call, "cancelled"); break;
+                        case BiometricPrompt.ERROR_LOCKOUT:
+                        case BiometricPrompt.ERROR_LOCKOUT_PERMANENT: answer(call, "lockout"); break;
+                        case BiometricPrompt.ERROR_NO_BIOMETRICS:
+                        case BiometricPrompt.ERROR_NO_DEVICE_CREDENTIAL:
+                        case BiometricPrompt.ERROR_HW_NOT_PRESENT:
+                        case BiometricPrompt.ERROR_HW_UNAVAILABLE: answer(call, "passphrase"); break;
+                        default: answer(call, "error");
+                    }
+                }
+                // a finger that didn't match: Android's prompt says so and keeps waiting
+                @Override
+                public void onAuthenticationFailed() {}
+            });
+            try { bp.authenticate(info.build(), new BiometricPrompt.CryptoObject(c)); }
+            catch (Exception e) { if (!done[0]) { done[0] = true; answer(call, "error"); } }
+        });
     }
 }

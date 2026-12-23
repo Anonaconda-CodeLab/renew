@@ -71,7 +71,7 @@ const LICENCES = [
 const LICENCES_ANDROID = [
   ['Capacitor 8.5.3 (@capacitor/android and @capacitor/core)', 'vendor/LICENSE-capacitor.txt', MIT],
   ['Apache Cordova Android framework 14.0.1 (in Capacitor)', 'vendor/LICENSE-tesseract.txt', APACHE],
-  ['AndroidX libraries (appcompat, core, core-splashscreen, activity, fragment, coordinatorlayout, webkit, and the libraries they use)', 'vendor/LICENSE-tesseract.txt', APACHE],
+  ['AndroidX libraries (appcompat, core, core-splashscreen, activity, fragment, coordinatorlayout, webkit, biometric 1.1.0, and the libraries they use)', 'vendor/LICENSE-tesseract.txt', APACHE],
   ['Kotlin standard library (used by AndroidX)', 'vendor/LICENSE-tesseract.txt', APACHE],
   ['Apache Cordova: its NOTICE file', 'vendor/NOTICE-cordova.txt', 'Apache License 2.0 notice']
 ];
@@ -152,7 +152,7 @@ const fonts = `@font-face{font-family:"Instrument Sans";font-style:normal;font-d
 const css = `<style>${fonts}\n${src('style.css')}</style>`;
 const noClose = (name, s) => { if (/<\/script/i.test(s)) throw new Error(name + ' contains a closing script tag'); return s; };
 const settings = `const RENEW = ${JSON.stringify({ languages: PROJECT.languages })};`;
-const appJs = noClose('app', `${settings}\n${src('scan.js')}\n${src('clean.js')}\n${src('ocr.js')}\n${src('dates.js')}\n${src('crypto.js')}\n${src('cards.js')}\n${src('store.js')}\n${src('page.js')}\n${src('report.js')}\n${src('export.js')}\n${src('ics.js')}\nconst RENEW_WORDLIST = ${JSON.stringify(src('vendor/eff_large_wordlist.txt'))};\n${src('pass.js')}\n${fill(src('native.js'))}\n${fill(src('app.js'))}`);
+const appJs = noClose('app', `${settings}\n${src('scan.js')}\n${src('clean.js')}\n${src('ocr.js')}\n${src('dates.js')}\n${src('crypto.js')}\n${src('cards.js')}\n${src('store.js')}\n${src('page.js')}\n${src('report.js')}\n${src('export.js')}\n${src('ics.js')}\nconst RENEW_WORDLIST = ${JSON.stringify(src('vendor/eff_large_wordlist.txt'))};\n${src('pass.js')}\n${src('quick.js')}\n${fill(src('native.js'))}\n${fill(src('app.js'))}`);
 // the two workers (Flatbed's): their code sits in the page as plain text and is started from a blob: address (no download)
 const workJs = noClose('page worker', `${src('scan.js')}\n${src('work.js')}`);
 const ocrJs = noClose('text recognition', `${src('vendor/tesseract-core-simd-lstm.js').replace(/\n?\/\/# sourceMappingURL=\S*\s*$/, '')}\n${src('ocr-engine.js')}`);

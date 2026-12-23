@@ -27,6 +27,7 @@ const RenewStore = (() => {
   const te = new TextEncoder(), td = new TextDecoder('utf-8', { fatal: true });
   class Locked extends Error { constructor() { super('Renew is locked: enter your passphrase.'); this.name = 'Locked'; } }
   class BadBackup extends Error { constructor(why) { super('This isn\'t a Renew backup Renew can read' + (why ? ` (${why})` : '') + '.'); this.name = 'BadBackup'; } }
+  const KEYCHECK = new TextEncoder().encode('renew:v1:keycheck');
   const PUBLIC = ['v', 'id', 'kind', 'type', 'name', 'person', 'issued', 'expires', 'lifelong', 'done', 'repeat', 'reminders', 'created', 'updated', 'history', 'photos'];
   const pick = (o, keys) => { const r = {}; for (const k of keys) if (k in o) r[k] = o[k]; return r; };
   const randomId = () => Array.from(globalThis.crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
@@ -148,6 +149,29 @@ const RenewStore = (() => {
 
       // ---------- the passphrase ----------
       async unlock(passphrase) { key = await C().unlock(await lockRecord(), passphrase); },
+      // ---------- fingerprint / phone-PIN unlock (0.4.0; src/quick.js, RenewKeystore.java) ----------
+      // The raw data key, once, from the passphrase (WrongPassphrase otherwise); also makes sure the key check exists
+      // (a known value encrypted with the data key), so a raw key from the Keystore can be checked before it's used.
+      async rawKey(passphrase) {
+        const lock = await lockRecord();
+        if (!lock) throw new Error('There is no passphrase.');
+        const raw = await C().rawKey(lock, passphrase);
+        if (!(await b.get('meta', 'keycheck'))) {
+          const k = await C().keyFromRaw(raw.slice());
+          await b.put('meta', 'keycheck', await C().encrypt(k, KEYCHECK, 'keycheck'));
+        }
+        return raw;
+      },
+      // unlock with raw bytes from the Keystore: used only if they open the key check (Damaged otherwise, and
+      // nothing changes); the bytes are zeroed either way
+      async unlockWithRaw(raw) {
+        const check = await b.get('meta', 'keycheck');
+        if (!check) { if (raw instanceof Uint8Array) raw.fill(0); throw new (C().Damaged)('key'); }
+        const k = await C().keyFromRaw(raw);
+        const got = await C().decrypt(k, bytesOf(check), 'keycheck');
+        if (got.length !== KEYCHECK.length || got.some((x, i) => x !== KEYCHECK[i])) throw new (C().Damaged)('key');
+        key = k;
+      },
       lock() { key = null; },
       // (0.3.1) everything gone, the passphrase too, in one transaction: "Forgotten your passphrase? Delete everything"
       // (0.3.0 deleted the whole database instead, which waited for Renew's own open connection and never happened)
@@ -164,7 +188,7 @@ const RenewStore = (() => {
           pieces.push([place(r.id, 'number'), await C().encrypt(made.key, te.encode(r.number || ''), place(r.id, 'number'))]);
           pieces.push([place(r.id, 'note'), await C().encrypt(made.key, te.encode(r.note || ''), place(r.id, 'note'))]);
         }
-        const meta = (await b.keys('meta')).filter(k => k !== 'lock');
+        const meta = (await b.keys('meta')).filter(k => k !== 'lock' && k !== 'keycheck');
         await b.replace({
           cards: records.map(r => [r.id, Object.assign(pick(r, PUBLIC), { sealed: true })]),
           pieces, meta: (await Promise.all(meta.map(async k => [k, await b.get('meta', k)]))).concat([['lock', made.lock]])
@@ -187,7 +211,7 @@ const RenewStore = (() => {
           cards.push([r.id, full]);
         }
         for (const p of await b.keys('pieces')) if (/:photo:/.test(p)) pieces.push([p, await open(p)]);
-        const meta = (await b.keys('meta')).filter(x => x !== 'lock');
+        const meta = (await b.keys('meta')).filter(x => x !== 'lock' && x !== 'keycheck');
         await b.replace({ cards, pieces, meta: await Promise.all(meta.map(async x => [x, await b.get('meta', x)])) });
         key = null;
       },
@@ -233,7 +257,8 @@ const RenewStore = (() => {
             pieces.push([place(c.id, 'note'), await C().encrypt(key, te.encode(c.note || ''), place(c.id, 'note'))]);
             cards.push([c.id, Object.assign(pick(c, PUBLIC), { sealed: true })]);
           }
-          await b.replace({ cards, pieces, meta: content.settings.concat([['lock', phoneLock]]) });
+          const check = await b.get('meta', 'keycheck');
+          await b.replace({ cards, pieces, meta: content.settings.concat([['lock', phoneLock]], check ? [['keycheck', check]] : []) });
           return { cards: content.cards.length, sealed: false, kept: true };
         }
         await b.replace({ cards: content.cards.map(c => [c.id, c]), pieces: content.pieces, meta: content.settings.concat(body.lock ? [['lock', body.lock]] : []) });

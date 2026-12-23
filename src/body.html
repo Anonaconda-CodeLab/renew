@@ -40,7 +40,8 @@
       <label class="field">Passphrase<input id="uPass" type="password" class="text-in" autocomplete="off" autocapitalize="off" spellcheck="false" translate="no"></label>
       <label class="check"><input type="checkbox" id="uShow"><span>Show it</span></label>
       <span class="err" id="eUnlock"></span>
-      <div class="acts-row"><button class="btn primary" id="btnUnlock" type="submit">Unlock</button></div>
+      <p class="warn-note" id="quickGone" hidden>Unlocking with your fingerprint or phone PIN was turned off, because the fingerprints or the screen lock on this phone changed. Android does that to keep {{APP_NAME}} safe. Enter your passphrase: you can turn it on again afterwards.</p>
+      <div class="acts-row"><button class="btn primary" id="btnUnlock" type="submit">Unlock</button><button class="btn native-on" id="btnQuick" type="button" hidden>Use fingerprint</button></div>
     </form>
     <details class="card more" id="forgot">
       <summary>Forgotten your passphrase?</summary>
@@ -211,6 +212,11 @@
       <h2 style="margin:0;font-size:17px">Passphrase</h2>
       <p class="dev-meta" style="margin:0" id="passState"></p>
       <div class="acts-row"><button class="btn" id="btnPassSet" type="button">Set a passphrase</button><button class="btn" id="btnPassChange" type="button">Change it</button><button class="btn" id="btnPassRemove" type="button">Remove it</button><button class="btn" id="btnLockNow" type="button">Lock now</button></div>
+      <!-- (0.4.0) fingerprint / phone-PIN unlock: Android only, off by default, only with a passphrase -->
+      <div class="native-on quick-box" id="quickBox" hidden>
+        <label class="check"><input type="checkbox" id="quickOn"><span><b id="quickTitle">Unlock with fingerprint or phone PIN</b><small id="quickHow">The passphrase still works, and backups still need it.</small></span></label>
+        <p class="warn-note" id="quickWarn" style="margin:0">Anyone who knows your phone's PIN, or can use your finger, can then open Renew.</p>
+      </div>
     </div>
     <div class="card native-on">
       <h2 style="margin:0;font-size:17px">Reminders</h2>

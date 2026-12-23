@@ -73,6 +73,11 @@ const RenewNative = NATIVE ? {
   pauseStatus: () => nativeCall('Renew', 'pauseStatus'),           // { paused }: "Pause app activity if unused" is on
   openPauseSettings: () => nativeCall('Renew', 'openPauseSettings'),
   copySecret: text => nativeCall('Renew', 'copySecret', { text }),  // a passphrase: marked sensitive, emptied after a minute
+  // fingerprint / phone-PIN unlock (0.4.0; src/quick.js): the data key crosses only in unlockEnable and unlockOpen's answer
+  unlockStatus: () => nativeCall('Renew', 'unlockStatus'),          // { available, mode, enabled }
+  unlockEnable: key => nativeCall('Renew', 'unlockEnable', { key }),
+  unlockOpen: () => nativeCall('Renew', 'unlockOpen'),
+  unlockDisable: () => nativeCall('Renew', 'unlockDisable'),
   openUrl: url => nativeCall('Renew', 'openUrl', { url })
 } : null;
 

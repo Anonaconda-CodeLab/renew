@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.4.0
+- **Unlock with your fingerprint or phone PIN** (the owner's decision: in 1.0; built as operations specified in
+  `claude/renew-question-fingerprint-unlock.md`). Settings → Passphrase, Android only, off by default, offered only
+  with a passphrase, which stays the master and is still needed for backups. On Android 11 and later: fingerprint or
+  the phone's PIN, pattern or password; on Android 7 to 10: a strong fingerprint only. The data key is wrapped a second
+  time by a key in the Android Keystore that is usable only after Android's own prompt (`RenewKeystore.java`).
+  The unlock screen shows the prompt straight away; "Use passphrase instead" (or cancelling) goes to the passphrase.
+- Renew turns it off after a restore (and offers it again), after "Delete everything" and when the passphrase is
+  removed; changing the passphrase keeps it. When Android throws the key away (fingerprints added or removed, the
+  screen lock removed), Renew says so, asks for the passphrase and offers to turn it on again.
+- New library: AndroidX Biometric 1.1.0 (Apache-2.0), in NOTICE.md and on the Licences screen. It adds two
+  permissions, "use biometric hardware" and "use fingerprint hardware" (`USE_BIOMETRIC`, `USE_FINGERPRINT`); every APK
+  build now checks the exact list of four.
+- The message after saving a backup over 60 MB no longer mentions a browser version (Renew is APK-only): it says to
+  remove some photos and save a new backup.
+- Tests: `tests/quick.test.mjs` (every path that turns it on or off), new release checks for the Keystore key's
+  settings, and `tools/check-quick.py` (the screens, with a stand-in for Android).
+
 ## 0.3.3
 From operations' private security review of 0.3.2 (`claude/renew-security-review.md`: no blocking issues):
 - **Finding 1:** restoring a backup no longer changes the passphrase without saying so. A plain backup restored on a

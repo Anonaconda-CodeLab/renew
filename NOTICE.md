@@ -52,5 +52,5 @@ The APK adds these (web users don't get this code). Their texts are on the Licen
 |---|---|---|
 | [Capacitor](https://capacitorjs.com) (`@capacitor/android`, `@capacitor/core`) | 8.5.3 | MIT ([src/vendor/LICENSE-capacitor.txt](src/vendor/LICENSE-capacitor.txt)) |
 | [Apache Cordova Android](https://cordova.apache.org) framework, used by Capacitor | 14.0.1 | Apache-2.0, with its NOTICE ([src/vendor/NOTICE-cordova.txt](src/vendor/NOTICE-cordova.txt)) |
-| [AndroidX](https://developer.android.com/jetpack/androidx) libraries (appcompat, core, core-splashscreen, activity, fragment, coordinatorlayout, webkit) | see `mobile/android/variables.gradle` | Apache-2.0 |
+| [AndroidX](https://developer.android.com/jetpack/androidx) libraries (appcompat, core, core-splashscreen, activity, fragment, coordinatorlayout, webkit; biometric 1.1.0 since Renew 0.4.0, for the fingerprint prompt) | see `mobile/android/variables.gradle` | Apache-2.0 |
 | [Kotlin](https://kotlinlang.org) standard library, used by AndroidX | | Apache-2.0 |

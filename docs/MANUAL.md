@@ -14,7 +14,7 @@ optional photos, and Renew reminds you well before anything runs out.
    vehicle, renewal, or something else.
 2. Give the card a name ("Passport", "Car insurance") and say whose it is if you keep papers for your family.
    **Don't put numbers in a card's name**: names and dates can always be read on the device (so reminders work), while
-   the number and note can be protected by a passphrase (coming in a later test build).
+   the number and note can be protected by a passphrase (see below).
 3. Enter the expiry date in **Expires**, or tick **Never expires**. Or let Renew read it: tap **From a photo** beside
    the date and photograph the paper.
 4. Tap **Save**.
@@ -133,6 +133,23 @@ Writing the passphrase on paper and keeping it somewhere safe is the safest of a
 somewhere safe: **if you forget it, nothing can bring your numbers, notes and photos back**, not Renew, not the studio,
 no one. Backups made with a passphrase need the same passphrase to restore. If you've forgotten it, the unlock screen
 can only delete everything so you can start again.
+
+### Unlocking with your fingerprint or phone PIN (Android)
+
+Typing a long passphrase every time is tiresome, so once you have a passphrase, **Settings → Passphrase → Unlock with
+fingerprint or phone PIN** lets Renew open with your fingerprint, or with the PIN, pattern or password you use to
+unlock your phone. It is off until you turn it on, and turning it on asks for your passphrase once.
+
+- **The trade-off:** anyone who knows your phone's PIN, or can use your finger, can then open Renew. If someone else
+  knows your phone's PIN, leave this off.
+- **Your passphrase stays the master key.** It still opens Renew ("Use passphrase instead", or cancel the fingerprint
+  prompt), backups still need it, and you still need to keep it safe.
+- On Android 11 and later you can use your fingerprint or your phone's PIN, pattern or password. On Android 7 to 10
+  only a fingerprint works, and if the phone has none it isn't offered.
+- **Renew turns it off by itself**, and you can turn it on again in Settings, when you restore a backup, use "Delete
+  everything", or remove the passphrase. Changing the passphrase keeps it on.
+- **Android turns it off** when you add or remove a fingerprint, or remove the phone's screen lock. Renew then says so
+  and asks for your passphrase, and offers to turn it on again.
 
 ## When something has expired
 

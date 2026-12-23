@@ -11,8 +11,10 @@ Native code is small and lives in `android/app/src/main/java/com/anonacondacodel
 
 `src/native.js` in the web app calls these. File data crosses the bridge in base64 pieces of 384 KB.
 
-The app has **no internet permission, no camera permission and no other permissions** (internet is removed in the
-manifest, and the build checks for it). A photo from the camera app is written to a private `camera/` folder in the
+The app has **no internet permission and no camera permission** (internet is removed in the manifest, and the build
+checks for it). It has four: Notifications and run at start-up for the reminders, and `USE_BIOMETRIC` and
+`USE_FINGERPRINT` (added by AndroidX Biometric, 0.4.0) for Android's fingerprint prompt (`RenewKeystore.java`); every
+APK build checks that exact list. A photo from the camera app is written to a private `camera/` folder in the
 app's cache through a temporary grant and deleted once read (and when the app starts, if it was closed before). Shared files are written to a private `share/` folder,
 emptied before each share and when the app starts, and exposed only to the app chosen in the share sheet.
 

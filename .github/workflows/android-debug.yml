@@ -65,6 +65,10 @@ jobs:
           "$BT/aapt2" dump permissions "$APK" | tee perms.txt
           if grep -q "android.permission.INTERNET" perms.txt; then echo "::error::INTERNET permission found"; exit 1; fi
           if grep -q "android.permission.CAMERA" perms.txt; then echo "::error::CAMERA permission found (photos come from the phone's camera app)"; exit 1; fi
+          # exactly these (0.4.0): the reminders' two, and the fingerprint prompt's two (from AndroidX Biometric)
+          GOT=$(sed -n "s/^uses-permission: name='\([^']*\)'.*/\1/p" perms.txt | grep -v "\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION$" | sort | tr '\n' ' ')
+          PWANT="android.permission.POST_NOTIFICATIONS android.permission.RECEIVE_BOOT_COMPLETED android.permission.USE_BIOMETRIC android.permission.USE_FINGERPRINT "
+          if [ "$GOT" != "$PWANT" ]; then echo "::error::APK permissions are [$GOT], expected [$PWANT]"; exit 1; fi
           APKVER=$("$BT/aapt2" dump badging "$APK" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -1)
           if [ "$APKVER" != "$VER" ]; then echo "::error::APK versionName $APKVER differs from package.json version $VER"; exit 1; fi
           PKG=$("$BT/aapt2" dump badging "$APK" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")

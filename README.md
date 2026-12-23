@@ -36,9 +36,11 @@ the text-recognition engine. The typefaces, the engine and its language files ar
   Later, renewing, repeats.
 - `src/store.js`: keeping cards on the device (IndexedDB), readable names and dates, sealed private parts, backup and
   restore in one file. `python3 tools/check-store-browser.py` checks it on a real browser database in Chrome.
+- `src/quick.js`: unlocking with the fingerprint or the phone's PIN (Android), every path that turns it on or off
+  (`tests/quick.test.mjs`, `python3 tools/check-quick.py`); the Keystore side is `RenewKeystore.java`.
 - `src/app.js`, `src/body.html`: the page.
 - `mobile/`: the Android app ([Capacitor](https://capacitorjs.com)): no internet permission and no camera permission;
-  only Notifications and run at start-up, for the reminders
+  only Notifications and run at start-up, for the reminders, and the two that Android's fingerprint prompt needs
   (photos are taken by the phone's own camera app). See `mobile/README.md`.
 
 ## Develop

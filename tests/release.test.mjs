@@ -157,3 +157,46 @@ test('0.3.1: a copied passphrase is marked sensitive and emptied after a minute'
   assert.match(j, /ClipDescription\.EXTRA_IS_SENSITIVE : "android\.content\.extra\.IS_SENSITIVE", true/);
   assert.match(j, /cm\.clearPrimaryClip\(\)/); assert.match(j, /}, 60_000L\);/);
 });
+
+test('fingerprint unlock (0.4.0): the Keystore key as agreed with operations; nothing logged; exact APK permissions', () => {
+  const dir = 'mobile/android/app/src/main/java/com/anonacondacodelab/renew/';
+  const k = r(dir + 'RenewKeystore.java'), j = r(dir + 'RenewPlugin.java');
+  // the key: AES-256-GCM in the Android Keystore, per use, thrown away when fingerprints change, unusable while locked
+  assert.match(k, /KeyGenerator\.getInstance\(KeyProperties\.KEY_ALGORITHM_AES, "AndroidKeyStore"\)/);
+  assert.match(k, /setBlockModes\(KeyProperties\.BLOCK_MODE_GCM\)/);
+  assert.match(k, /setKeySize\(256\)/);
+  assert.match(k, /setUserAuthenticationRequired\(true\)/);
+  assert.match(k, /setInvalidatedByBiometricEnrollment\(true\)/);
+  assert.match(k, /if \(Build\.VERSION\.SDK_INT >= 30\) b\.setUserAuthenticationParameters\(0, KeyProperties\.AUTH_BIOMETRIC_STRONG \| KeyProperties\.AUTH_DEVICE_CREDENTIAL\)/);
+  assert.ok(!/setUserAuthenticationValidityDurationSeconds/.test(k), 'no key that stays usable for a while (Android 7-10)');
+  assert.match(k, /setUnlockedDeviceRequired\(true\)/);
+  assert.match(k, /setIsStrongBoxBacked\(true\)/);
+  assert.match(k, /catch \(StrongBoxUnavailableException e\) \{ return make\(false\); \}/, 'falls back to the TEE');
+  assert.match(k, /\? BiometricManager\.Authenticators\.BIOMETRIC_STRONG \| BiometricManager\.Authenticators\.DEVICE_CREDENTIAL\s*: BiometricManager\.Authenticators\.BIOMETRIC_STRONG;/, 'Android 7-10: strong fingerprint only');
+  assert.ok(!/BIOMETRIC_WEAK/.test(k + j), 'never a weak biometric');
+  // the prompt uses the key through a CryptoObject; Android 7-10 have the "Use passphrase instead" button
+  assert.match(j, /bp\.authenticate\(info\.build\(\), new BiometricPrompt\.CryptoObject\(c\)\)/);
+  assert.match(j, /if \(Build\.VERSION\.SDK_INT < 30\) info\.setNegativeButtonText\(negative\)/);
+  assert.match(j, /"Use passphrase instead"/);
+  assert.match(j, /case BiometricPrompt\.ERROR_NEGATIVE_BUTTON: answer\(call, "passphrase"\)/);
+  // zeroing; turning off on failure and when Android threw the key away
+  assert.equal((k.match(/Arrays\.fill\(raw, \(byte\) 0\)/g) || []).length, 2, 'the raw key is zeroed when wrapping and when unwrapping');
+  assert.match(k, /catch \(KeyPermanentlyInvalidatedException e\) \{ throw new Invalidated\(\); \}/);
+  assert.match(j, /catch \(RenewKeystore\.Invalidated e\) \{ RenewKeystore\.disable\(getContext\(\)\); answer\(call, "invalidated"\)/);
+  assert.match(k, /static void disable\(Context ctx\) \{\s*prefs\(ctx\)\.edit\(\)\.remove\(WRAPPED\)\.remove\(IV\)\.commit\(\);\s*try \{ store\(\)\.deleteEntry\(ALIAS\); \}/);
+  // nothing logged; Android's error text never reaches the page; no stack traces
+  for (const f of [k, j]) {
+    assert.ok(!/\bLog\.|printStackTrace|System\.(out|err)/.test(f), 'nothing logged');
+    assert.ok(!/getMessage\(\)|e\.toString\(\)/.test(f.slice(f.indexOf('fingerprint / phone-PIN'))), 'no error text passed on');
+  }
+  assert.ok(!/call\.reject\([^)]*e\b/.test(j.slice(j.indexOf('fingerprint / phone-PIN'))));
+  // the dependency and the permissions it brings; the APK checks list them exactly
+  assert.match(r('mobile/android/app/build.gradle'), /implementation "androidx\.biometric:biometric:\$androidxBiometricVersion"/);
+  assert.match(r('mobile/android/variables.gradle'), /androidxBiometricVersion = '1\.1\.0'/);
+  for (const w of ['.github/workflows/android.yml', '.github/workflows/android-debug.yml'])
+    assert.match(r(w), /PWANT="android\.permission\.POST_NOTIFICATIONS android\.permission\.RECEIVE_BOOT_COMPLETED android\.permission\.USE_BIOMETRIC android\.permission\.USE_FINGERPRINT "/, w);
+  // the page's side
+  const n = r('src/native.js');
+  for (const m of ['unlockStatus', 'unlockEnable', 'unlockOpen', 'unlockDisable']) assert.match(n, new RegExp(`nativeCall\\('Renew', '${m}'`));
+  assert.match(j, /fingerprint \/ phone-PIN unlock[\s\S]*public void unlockStatus[\s\S]*public void unlockDisable[\s\S]*public void unlockEnable[\s\S]*public void unlockOpen/);
+});

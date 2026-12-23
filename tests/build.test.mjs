@@ -41,7 +41,7 @@ test('headers: a second block on connections, no framing, *.pages.dev kept out o
 });
 
 test('everything is inlined: typefaces (with Thai), shared code, the engine and English and Thai data', () => {
-  for (const g of ['FlatbedScan', 'UnmarkedClean', 'FlatbedOcr', 'RenewDates', 'RenewCrypto', 'RenewCards', 'RenewStore', 'RenewPage', 'RenewReport', 'RenewExport', 'RenewIcs', 'RenewPass', 'renewBack']) assert.ok(html.includes(g), g);
+  for (const g of ['FlatbedScan', 'UnmarkedClean', 'FlatbedOcr', 'RenewDates', 'RenewCrypto', 'RenewCards', 'RenewStore', 'RenewPage', 'RenewReport', 'RenewExport', 'RenewIcs', 'RenewPass', 'RenewQuick', 'renewBack']) assert.ok(html.includes(g), g);
   for (const f of ['"Instrument Sans"', '"IBM Plex Sans Thai"', '"IBM Plex Mono"']) assert.match(html, new RegExp(`@font-face\\{font-family:${f}[^}]*src:url\\(data:font/woff2;base64,`), f);
   for (const id of ['srcWork', 'srcOcr', 'binWasm', 'binLang-eng', 'binLang-tha']) assert.ok(html.includes(`id="${id}"`), id);
   assert.ok(!html.includes('binLang-fra'), 'only English and Thai');
@@ -53,7 +53,7 @@ test('licences: on the screen, in licences.txt and licences-android.txt; the And
   const txt = dist('licences.txt'), and = dist('licences-android.txt');
   for (const l of ['tesseract.js-core 6.1.2', 'Leptonica', 'tessdata_fast', 'Instrument Sans typeface', 'IBM Plex Mono typeface', 'IBM Plex Sans Thai typeface', 'Apache License', 'Copyright (C) 2001-2020 Leptonica', 'SIL OPEN FONT LICENSE'])
     assert.ok(txt.toUpperCase().includes(l.toUpperCase()), l);
-  for (const l of ['Capacitor 8.5.3', 'Apache Cordova', 'AndroidX', 'Kotlin']) assert.ok(and.includes(l), l);
+  for (const l of ['Capacitor 8.5.3', 'Apache Cordova', 'AndroidX', 'biometric 1.1.0', 'Kotlin']) assert.ok(and.includes(l), l);
   assert.match(html, /<div id="licTop" class="lic-toc"/);
   assert.match(html, /<div class="native-only"><p>Added by the Android app:/);
   assert.match(html, /html:not\(\.native\) \.native-only\{display:none!important\}/, 'Android-only parts hidden on the web');

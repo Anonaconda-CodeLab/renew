@@ -817,6 +817,7 @@
   function showUnlock() {
     dropEdit(); nav.length = 0; go('scrUnlock');
     $('uPass').value = ''; $('eUnlock').textContent = ''; $('forgot').open = false;
+    quickOffer();
   }
   function lockApp() {
     if (!hasPass || !store) return;
@@ -865,7 +866,9 @@
       await store.unlock(p);
       unlockMs = Math.round(performance.now() - t0);
       $('uPass').value = ''; idleSoon();
+      const again = quickLost;
       home();
+      if (again) quickAgain('Turn on unlocking with your fingerprint or phone PIN again?', p);
     } catch (err) {
       $('eUnlock').textContent = err && err.name === 'WrongPassphrase' ? 'That passphrase isn\'t right.' : (err && err.message) || String(err);
     } finally { $('btnUnlock').disabled = false; $('btnUnlock').textContent = 'Unlock'; }
@@ -875,6 +878,7 @@
     if (!(await ask('Really delete everything? Without the passphrase, nothing can be brought back.', 'Yes, delete it all'))) return;
     try {
       await store.wipe();
+      await quick().afterWipe();   // (0.4.0) the Keystore key and its copy go too
       try { localStorage.removeItem(SUP_KEY); } catch (e) {}
       await refreshPass(); syncReminders(); showPassState();
       if (await store.hasPassphrase() || (await store.cards()).length) throw new Error('Something was left behind.');
@@ -944,8 +948,8 @@
     btn.disabled = true; btn.textContent = passMode === 'remove' ? 'Decrypting…' : 'Encrypting…';
     try {
       if (passMode === 'set') await store.setPassphrase(nw);
-      else if (passMode === 'change') await store.changePassphrase(old, nw);
-      else await store.removePassphrase(old);
+      else if (passMode === 'change') { await store.changePassphrase(old, nw); await quick().afterChangePassphrase(); }
+      else { await store.removePassphrase(old); await quick().afterRemovePassphrase(); }
       await refreshPass();
       for (const id of ['pOld', 'pNew', 'pAgain']) $(id).value = '';
       toast({ set: 'Passphrase set. Numbers, notes, photos and backups are now encrypted.', change: 'Passphrase changed.', remove: 'Passphrase removed.' }[passMode], 6000);
@@ -962,12 +966,88 @@
     for (const id of ['btnPassChange', 'btnPassRemove', 'btnLockNow']) $(id).hidden = !hasPass;
     $('backupPlain').hidden = hasPass;
     $('introPass').hidden = hasPass;
+    showQuickState();
   }
   $('btnPassSet').onclick = () => openPass('set');
   $('btnIntroPass').onclick = () => openPass('set');
   $('btnPassChange').onclick = () => openPass('change');
   $('btnPassRemove').onclick = () => openPass('remove');
   $('btnLockNow').onclick = () => lockApp();
+
+  // ---------- fingerprint / phone-PIN unlock (0.4.0; src/quick.js, RenewKeystore.java) ----------
+  // Off by default; offered only with a passphrase, which stays the master. Turned off by Renew after a restore,
+  // "Delete everything" and removing the passphrase; kept when the passphrase is changed.
+  const NO_QUICK = { status: async () => ({ available: false, enabled: false }), enable: async () => 'unavailable', open: async () => 'off',
+    off: async () => {}, afterRestore: async () => {}, afterWipe: async () => {}, afterRemovePassphrase: async () => {}, afterChangePassphrase: async () => {} };
+  const quick = () => (NATIVE && store ? RenewQuick.make(RenewNative, store) : NO_QUICK);
+  let quickLost = false, quickBusy = false;
+  const quickName = st => st.mode === 'fingerprint' ? 'fingerprint' : 'fingerprint or phone PIN';
+  async function showQuickState() {
+    const st = await quick().status();
+    $('quickBox').hidden = !hasPass || !(st.available || st.enabled);
+    $('quickOn').checked = !!st.enabled;
+    $('quickTitle').textContent = 'Unlock with ' + quickName(st);
+    $('btnQuick').textContent = st.mode === 'fingerprint' ? 'Use fingerprint' : 'Use fingerprint or PIN';
+  }
+  // the unlock screen asks Android's prompt straight away (once per showing); the passphrase field stays below it
+  async function quickOffer() {
+    $('quickGone').hidden = !quickLost;
+    const st = await quick().status();
+    $('btnQuick').hidden = !st.enabled;
+    if (st.enabled && !document.hidden) quickOpen();
+  }
+  async function quickOpen() {
+    if (quickBusy || !lockedNow()) return;
+    quickBusy = true;
+    try {
+      goingAway();   // Android 11+ may show its own PIN screen, which puts Renew in the background for a moment
+      const t0 = performance.now();
+      const r = await quick().open();
+      awayUntil = 0;
+      if (r === 'open') { unlockMs = Math.round(performance.now() - t0); quickLost = false; idleSoon(); home(); return; }
+      if (r === 'invalidated') { quickLost = true; $('quickGone').hidden = false; $('btnQuick').hidden = true; }
+      else if (r === 'lockout') $('eUnlock').textContent = 'Too many tries. Use your passphrase, or wait and try again.';
+      else if (r === 'error') $('eUnlock').textContent = 'Your fingerprint or PIN couldn\'t be used just now. Use your passphrase.';
+      // 'passphrase', 'cancelled' (on Android 11+ the way back to the passphrase), 'off': the passphrase field
+      $('uPass').focus();
+    } finally { quickBusy = false; }
+  }
+  $('btnQuick').onclick = () => quickOpen();
+  // turning it on: the passphrase (unless it was just typed), then Android's prompt
+  async function quickEnable(pass) {
+    for (;;) {
+      if (pass == null) {
+        pass = await askPassphrase('Enter your passphrase to turn this on. It still opens Renew, and backups still need it.');
+        if (pass == null) return false;
+      }
+      try {
+        goingAway();
+        const r = await quick().enable(pass);
+        awayUntil = 0;
+        if (r === 'on') { quickLost = false; toast('Done. Renew now opens with your ' + quickName(await quick().status()) + '.', 6000); return true; }
+        if (r === 'unavailable') toast('This phone has no screen lock or fingerprint Renew can use. Set one up in Android\'s settings first.', 7000);
+        else if (r === 'error') toast('That didn\'t work, so it stays off. Your passphrase works as before.', 6000);
+        return false;
+      } catch (e) {
+        if (e && e.name === 'WrongPassphrase') { toast('That passphrase isn\'t right.'); pass = null; continue; }
+        failed('Could not turn it on', e); return false;
+      }
+    }
+  }
+  async function quickAgain(question, pass) {
+    const st = await quick().status();
+    if (!hasPass || st.enabled || !st.available) return;
+    if (await ask(question, 'Turn it on')) await quickEnable(pass);
+    showQuickState();
+  }
+  $('quickOn').onchange = async () => {
+    const want = $('quickOn').checked;
+    $('quickOn').disabled = true;
+    try {
+      if (want) await quickEnable(null);
+      else { await quick().off(); toast('Turned off. Renew opens with your passphrase only.'); }
+    } finally { $('quickOn').disabled = false; showQuickState(); }
+  };
 
   // ---------- reminders (Android: RenewReminders.java) ----------
   // After every change to the cards (and at start), the schedule goes to the Android side: the days on which reminders
@@ -1057,7 +1137,7 @@
       try { bytes = await store.backup(new Date()); } finally { busy(null); }
       if (!(await saveBytes(`renew-backup-${today()}.renew`, bytes, 'application/octet-stream'))) return;
       await store.setSetting('lastBackup', today()); showLastBackup();
-      toast(bytes.length > BACKUP_MAX_APP ? 'Saved, but it is over 60 MB: the app can\'t restore a file that large yet (the browser version can).' : (hasPass ? 'Backup saved, encrypted with your passphrase.' : 'Backup saved. Keep it somewhere safe: it isn\'t encrypted (set a passphrase to encrypt backups).'), 7000);
+      toast(bytes.length > BACKUP_MAX_APP ? 'Saved, but it is over 60 MB, and Renew can\'t restore a file that large. Remove some photos, then save a new backup.' : (hasPass ? 'Backup saved, encrypted with your passphrase.' : 'Backup saved. Keep it somewhere safe: it isn\'t encrypted (set a passphrase to encrypt backups).'), 7000);
     } catch (e) { failed('Could not save the backup', e); }
   };
   $('btnRestore').onclick = async () => {
@@ -1104,7 +1184,9 @@
     if (!(await ask(`Restore ${what}? ` + (have ? `This replaces the ${plural(have, 'card')} on this phone.` : '') + passLine, 'Restore'))) return;
     try {
       await busy('Restoring your cards… Please wait.');
+      const wasQuick = (await quick().status()).enabled;
       const r = await store.restore(bytes, pass);
+      await quick().afterRestore();   // (0.4.0) always off after a restore: the data key may have changed
       await refreshPass();
       const saved = await store.setting('order').catch(() => null);
       if (saved === 'dmy' || saved === 'mdy') { order = saved; for (const x of document.querySelectorAll('input[name="order"]')) x.checked = x.value === order; }
@@ -1113,7 +1195,8 @@
       syncReminders();
       busy(null);
       toast(`Restored ${plural(r.cards, 'card')}.`);
-      home();
+      home(); showPassState();
+      if (wasQuick && hasPass) quickAgain('Restoring turned off unlocking with your fingerprint or phone PIN. Turn it on again?', r.kept ? null : pass);
     } catch (e) { busy(null); failed('Nothing was changed. The backup could not be restored', e); }
   }
 
@@ -1176,6 +1259,8 @@
       toast('This browser won\'t let Renew keep data (private window?). Cards added now are lost when the page closes.', 9000);
     }
     await refreshPass();
+    // (0.4.0) never left on without a passphrase (as after an interrupted removal)
+    if (!hasPass && (await quick().status()).enabled) await quick().off();
     showPassState();
     const saved = await store.setting('order').catch(() => null);
     order = saved === 'mdy' || saved === 'dmy' ? saved : /^en-US\b/i.test(navigator.language || '') ? 'mdy' : 'dmy';

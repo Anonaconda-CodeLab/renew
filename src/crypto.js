@@ -86,6 +86,14 @@ const RenewCrypto = (() => {
     },
     // the data key for a lock and passphrase (WrongPassphrase if it isn't the one)
     async unlock(lock, passphrase) { return useKey(await openRaw(lock, passphrase)); },
+    // (0.4.0, fingerprint unlock) the data key's raw bytes, once, for wrapping in the Android Keystore; the caller zeroes
+    // them as soon as they are handed over (the data key in memory is non-extractable, so they come from the lock)
+    rawKey: (lock, passphrase) => openRaw(lock, passphrase),
+    // a non-extractable data key from raw bytes (the Keystore's unwrap); the bytes are zeroed
+    keyFromRaw: raw => {
+      if (!(raw instanceof Uint8Array) || raw.length !== 32) { if (raw instanceof Uint8Array) raw.fill(0); throw new Damaged('key'); }
+      return useKey(raw);
+    },
     // the same data key under a new passphrase (and, if given, a new round count)
     async relock(lock, oldPassphrase, newPassphrase, opts) {
       const raw = await openRaw(lock, oldPassphrase);
