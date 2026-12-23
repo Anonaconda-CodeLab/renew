@@ -28,8 +28,10 @@ import javax.crypto.spec.GCMParameterSpec;
     - Android 11 and later: fingerprint or the phone's PIN (setUserAuthenticationParameters(0, strong | credential)).
     - Android 7 to 10: a strong fingerprint only, per use; with no strong fingerprint it isn't offered (no key that
       stays usable for a while after the phone's PIN, which those versions would need).
-    - The key is thrown away by Android when fingerprints are added or removed (setInvalidatedByBiometricEnrollment)
-      and when the phone's screen lock is removed; it can't be used while the phone is locked (Android 9 and later). It
+    - setInvalidatedByBiometricEnrollment is set, but Android applies it only to keys usable with a biometric alone: on
+      Android 11+, where the phone's PIN also works, adding a fingerprint does not throw the key away (the owner's test,
+      23 Dec 2026; adding one needs the PIN, which opens Renew anyway). On Android 7-10 it does. Removing the screen
+      lock always does; it can't be used while the phone is locked (Android 9 and later). It
       lives in StrongBox where the phone has one, otherwise in the phone's usual secure hardware (TEE).
     Turned off (key and wrapped copy deleted): by the person, and by the page after a restore, "Delete everything" or
     removing the passphrase. */
@@ -51,6 +53,12 @@ final class RenewKeystore {
         on Android 7-10 a strong fingerprint that is set up. */
     static boolean available(Context ctx) {
         try { return BiometricManager.from(ctx).canAuthenticate(authenticators()) == BiometricManager.BIOMETRIC_SUCCESS; }
+        catch (Exception e) { return false; }
+    }
+
+    /** Whether a strong fingerprint (or face) can be used by apps right now. */
+    static boolean strongFingerprint(Context ctx) {
+        try { return BiometricManager.from(ctx).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS; }
         catch (Exception e) { return false; }
     }
 

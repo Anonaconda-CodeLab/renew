@@ -63,8 +63,11 @@
   check through Android's BiometricPrompt with a CryptoObject: on Android 11 and later a strong biometric or the phone's
   PIN, pattern or password (`setUserAuthenticationParameters(0, AUTH_BIOMETRIC_STRONG | AUTH_DEVICE_CREDENTIAL)`); on
   Android 7 to 10 a strong biometric only, per use, and not offered without one (never a key that stays usable for a
-  while). The key is invalidated when fingerprints are added or removed (`setInvalidatedByBiometricEnrollment`) and
-  when the screen lock is removed, can't be used while the phone is locked (`setUnlockedDeviceRequired`, Android 9+),
+  while). `setInvalidatedByBiometricEnrollment(true)` is set, but Android enforces it only for keys usable with a
+  biometric alone: on Android 11 and later, where the phone's PIN also unlocks the key, a newly enrolled fingerprint
+  does not invalidate it (owner's test of 0.4.0, 23 Dec 2026). That adds no new way in, since enrolling a fingerprint
+  needs the PIN, which already opens Renew; on Android 7 to 10 (fingerprint only) enrolment does invalidate it. The key
+  is invalidated when the screen lock is removed, can't be used while the phone is locked (`setUnlockedDeviceRequired`, Android 9+),
   and lives in StrongBox where there is one, otherwise the TEE. Turning it on asks for the passphrase; the raw data key
   is taken from the lock once, crosses to Android as base64, is wrapped after the prompt, and the byte arrays are zeroed
   on both sides (a JavaScript or Java string can't be zeroed; they are dropped at once). Unlocking reverses this; the

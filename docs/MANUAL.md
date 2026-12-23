@@ -148,8 +148,11 @@ unlock your phone. It is off until you turn it on, and turning it on asks for yo
   only a fingerprint works, and if the phone has none it isn't offered.
 - **Renew turns it off by itself**, and you can turn it on again in Settings, when you restore a backup, use "Delete
   everything", or remove the passphrase. Changing the passphrase keeps it on.
-- **Android turns it off** when you add or remove a fingerprint, or remove the phone's screen lock. Renew then says so
-  and asks for your passphrase, and offers to turn it on again.
+- **Android turns it off** when you remove the phone's screen lock (and, on Android 7 to 10, when you add or remove a
+  fingerprint). Renew then says so, asks for your passphrase, and offers to turn it on again. On Android 11 and later
+  a newly added fingerprint opens Renew too: adding one needs the phone's PIN, which opens Renew anyway.
+- If Android goes straight to the PIN and never offers your fingerprint, the phone isn't letting apps use it; Settings
+  says so. Look in the phone's fingerprint settings for an option to use it in apps.
 
 ## When something has expired
 

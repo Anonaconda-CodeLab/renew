@@ -337,13 +337,13 @@ with sync_playwright() as pw:
     page.wait_for_selector('#askPass:not([hidden])', timeout=30000); page.wait_for_timeout(300)
     page.fill('#askPassIn', phrase); page.click('#askPassYes')
     page.wait_for_selector('#ask:not([hidden])', timeout=30000)
-    check('encrypted backup' in page.text_content('#askText') and 'Your passphrase becomes the one this backup was made with' in page.text_content('#askText'), 'restore of an encrypted backup: says the passphrase changes (review finding 1)')
+    check('encrypted backup' in page.text_content('#askText') and 'made with the same passphrase you use on this phone now, so that stays' in page.text_content('#askText'), '(0.4.1) restore of an encrypted backup made with this phone\'s passphrase: says it stays')
     page.click('#askYes'); page.wait_for_selector('#scrHome:not([hidden])', timeout=30000)
     check(page.locator('#timeline .row-card').count() == 7, 'restored from the encrypted backup')
     # the plain backup from before the passphrase, restored now: the passphrase stays and everything is sealed
     page.click('#btnAbout'); page.click('#btnSettings')
     page.set_input_files('#fileRestore', bpath); page.wait_for_selector('#ask:not([hidden])', timeout=30000)
-    check('Your passphrase stays' in page.text_content('#askText'), 'restore of a plain backup: says the passphrase stays (review finding 1)')
+    check('The passphrase you use on this phone now stays' in page.text_content('#askText'), 'restore of a plain backup: says the passphrase stays (review finding 1)')
     page.click('#askYes'); page.wait_for_selector('#scrHome:not([hidden])', timeout=30000)
     kept = page.evaluate("""async () => { const s = await RenewStore.open(RenewStore.indexedDB('renew')); const cs = await s.cards();
       return { n: cs.length, sealed: cs.every(c => c.sealed), pass: await s.hasPassphrase() }; }""")

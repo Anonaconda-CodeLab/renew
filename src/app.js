@@ -67,11 +67,14 @@
   // the passphrase of a locked backup; resolves the text, or null
   let passDone = null;
   function askPassphrase(text) {
-    $('askPassText').textContent = text; $('askPassIn').value = ''; $('askPassErr').textContent = ''; $('askPass').hidden = false; $('askPassIn').focus();
+    $('askPassText').textContent = text; $('askPassIn').value = ''; $('askPassErr').textContent = '';
+    $('askPassShow').checked = false; $('askPassIn').type = 'password';   // (0.4.1) unticked every time
+    $('askPass').hidden = false; $('askPassIn').focus();
     return new Promise(ok => { passDone = v => { $('askPass').hidden = true; passDone = null; ok(v); }; });
   }
   $('askPassForm').addEventListener('submit', e => { e.preventDefault(); if (passDone) passDone($('askPassIn').value); });
   $('askPassNo').onclick = () => passDone && passDone(null);
+  $('askPassShow').onchange = () => { $('askPassIn').type = $('askPassShow').checked ? 'text' : 'password'; };
   // (0.3.2) a "please wait" over the whole screen, for the slow steps of backups (the owner: a significant pause after
   // choosing a file, with no sign); null hides it. Paints before the slow step starts.
   async function busy(text) {
@@ -817,6 +820,7 @@
   function showUnlock() {
     dropEdit(); nav.length = 0; go('scrUnlock');
     $('uPass').value = ''; $('eUnlock').textContent = ''; $('forgot').open = false;
+    $('uShow').checked = false; $('uPass').type = 'password';
     quickOffer();
   }
   function lockApp() {
@@ -986,6 +990,7 @@
     const st = await quick().status();
     $('quickBox').hidden = !hasPass || !(st.available || st.enabled);
     $('quickOn').checked = !!st.enabled;
+    $('quickNoFinger').hidden = !(st.mode === 'both' && st.fingerprint === false);
     $('quickTitle').textContent = 'Unlock with ' + quickName(st);
     $('btnQuick').textContent = st.mode === 'fingerprint' ? 'Use fingerprint' : 'Use fingerprint or PIN';
   }
@@ -1174,11 +1179,15 @@
     const have = (await store.cards()).length;
     const what = d.sealed ? 'the encrypted backup' + (d.made ? ` made on ${fmt(d.made)}` : '') : `${plural(d.cards || 0, 'card')}` + (d.made ? ` from the backup made on ${fmt(d.made)}` : '');
     // (0.3.3, security review finding 1) what it does to the passphrase is said before anything happens
-    const effect = await store.restoreEffect(bytes);
+    // (0.4.1, the owner: say which passphrase) every case names the passphrase it means
+    if (d.sealed && hasPass) await busy('Checking the passphrases…');
+    const effect = await store.restoreEffect(bytes, pass);
+    busy(null);
     const passLine = {
-      keep: ' Your passphrase stays: the restored cards are encrypted with it.',
-      replace: ' Your passphrase becomes the one this backup was made with: from now on Renew opens with that one.',
-      take: ' Renew will then be protected by the passphrase this backup was made with.',
+      keep: ' This backup isn\'t encrypted. The passphrase you use on this phone now stays, and the restored cards are encrypted with it.',
+      same: ' The backup was made with the same passphrase you use on this phone now, so that stays.',
+      replace: ' The backup was made with a different passphrase from the one you use on this phone now. Afterwards Renew opens only with the backup\'s passphrase (the one you just typed); the one you use now will no longer work.',
+      take: ' Afterwards Renew opens only with the backup\'s passphrase (the one you just typed).',
       none: ''
     }[effect] || '';
     if (!(await ask(`Restore ${what}? ` + (have ? `This replaces the ${plural(have, 'card')} on this phone.` : '') + passLine, 'Restore'))) return;

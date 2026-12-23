@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.1
+- Restoring a backup: the question now says which passphrase it means (the owner, 23 Dec 2026: "Your passphrase
+  stays" didn't say whose). A plain backup: "This backup isn't encrypted. The passphrase you use on this phone now
+  stays, and the restored cards are encrypted with it." An encrypted backup made with a different passphrase: Renew
+  then opens only with the backup's passphrase (the one just typed), and the phone's current one will no longer work.
+  Made with the same passphrase as the phone: it says so, and that it stays (`restoreEffect` 'same', found by trying
+  the typed passphrase on the phone's lock).
+- A **Show it** tick box in the passphrase box used for restoring and for turning on fingerprint unlock (the owner,
+  23 Dec 2026); it starts unticked every time, as does the one on the unlock screen now.
+- Fingerprint unlock: Settings says when the phone isn't offering its fingerprint to apps, so Android goes straight
+  to the PIN (seen on the owner's Pixel 6 Pro). The manual and SECURITY.md no longer promise that adding a
+  fingerprint turns it off on Android 11 and later: Android does that only for fingerprint-only keys, and adding one
+  needs the phone's PIN, which opens Renew anyway (the owner's test of 0.4.0).
+
 ## 0.4.0
 - **Unlock with your fingerprint or phone PIN** (the owner's decision: in 1.0; built as operations specified in
   `claude/renew-question-fingerprint-unlock.md`). Settings → Passphrase, Android only, off by default, offered only

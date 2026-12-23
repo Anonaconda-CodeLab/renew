@@ -29,7 +29,7 @@ FAKE = r"""
   const answer = async (method, o) => {
     ks.calls.push(method);
     switch (method) {
-      case 'unlockStatus': return { available: ks.available, mode: ks.mode, enabled: !!ks.wrapped };
+      case 'unlockStatus': return { available: ks.available, mode: ks.mode, enabled: !!ks.wrapped, fingerprint: ks.fingerprint !== false };
       case 'unlockEnable': { const say = ks.next; ks.next = null; if (say) return say; ks.wrapped = o.key; return { ok: true }; }
       case 'unlockOpen': {
         if (!ks.wrapped) return { off: true };
@@ -106,6 +106,9 @@ with sync_playwright() as pw:
     give_pass('wrong words entirely')
     page.wait_for_selector('#askPass:not([hidden])')
     check(ks('wrapped') is None and 'unlockEnable' not in ks('calls'), 'a wrong passphrase hands nothing over')
+    check(not page.is_checked('#askPassShow') and page.get_attribute('#askPassIn', 'type') == 'password', '(0.4.1) the passphrase box has Show, unticked')
+    page.check('#askPassShow')
+    check(page.get_attribute('#askPassIn', 'type') == 'text', '(0.4.1) Show shows it')
     page.fill('#askPassIn', PASS); page.click('#askPassYes'); page.wait_for_selector('#askPass', state='hidden')
     page.wait_for_function("() => document.getElementById('quickOn').checked && !document.getElementById('quickOn').disabled", timeout=30000)
     check(ks('wrapped') is not None and len(page.evaluate("atob(window.__ks.wrapped)")) == 32, 'turned on: the 32-byte data key went to the Keystore stand-in once')
@@ -201,6 +204,10 @@ with sync_playwright() as pw:
     page.wait_for_selector('#scrSettings:not([hidden])', timeout=60000)
     page.wait_for_function("() => document.getElementById('quickTitle').textContent === 'Unlock with fingerprint'")
     check(True, 'Android 7-10: "Unlock with fingerprint"')
+    page.evaluate("window.__ks.mode = 'both'; window.__ks.fingerprint = false"); settings()
+    page.wait_for_function("() => !document.getElementById('quickNoFinger').hidden")
+    check(True, '(0.4.1) a phone not offering its fingerprint to apps: Settings says so')
+    page.evaluate("window.__ks.mode = 'fingerprint'"); settings()
     page.evaluate("window.__ks.available = false"); settings()
     page.wait_for_function("() => document.getElementById('quickBox').hidden")
     check(page.is_hidden('#quickBox'), 'no screen lock or strong fingerprint: not offered')

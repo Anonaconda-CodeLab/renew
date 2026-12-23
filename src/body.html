@@ -215,6 +215,7 @@
       <!-- (0.4.0) fingerprint / phone-PIN unlock: Android only, off by default, only with a passphrase -->
       <div class="native-on quick-box" id="quickBox" hidden>
         <label class="check"><input type="checkbox" id="quickOn"><span><b id="quickTitle">Unlock with fingerprint or phone PIN</b><small id="quickHow">The passphrase still works, and backups still need it.</small></span></label>
+        <p class="dev-meta" id="quickNoFinger" style="margin:0" hidden>This phone isn't offering its fingerprint to apps at the moment, so Android will ask for the phone's PIN, pattern or password instead. If you'd like to use your fingerprint, look in the phone's fingerprint settings for an option to use it in apps.</p>
         <p class="warn-note" id="quickWarn" style="margin:0">Anyone who knows your phone's PIN, or can use your finger, can then open Renew.</p>
       </div>
     </div>
@@ -272,7 +273,7 @@
 
   <!-- a question that needs an answer (delete, discard) -->
   <!-- the passphrase of a locked backup (0.3.0) -->
-  <div class="sheet-veil" id="askPass" hidden><form class="sheet" role="dialog" aria-modal="true" aria-labelledby="askPassText" id="askPassForm" novalidate><p id="askPassText"></p><input id="askPassIn" type="password" class="text-in" autocomplete="off" autocapitalize="off" spellcheck="false" translate="no" aria-label="Passphrase"><span class="err" id="askPassErr"></span><div class="acts-row"><button class="btn" id="askPassNo" type="button">Cancel</button><button class="btn primary" id="askPassYes" type="submit">Open</button></div></form></div>
+  <div class="sheet-veil" id="askPass" hidden><form class="sheet" role="dialog" aria-modal="true" aria-labelledby="askPassText" id="askPassForm" novalidate><p id="askPassText"></p><input id="askPassIn" type="password" class="text-in" autocomplete="off" autocapitalize="off" spellcheck="false" translate="no" aria-label="Passphrase"><label class="check"><input type="checkbox" id="askPassShow"><span>Show it</span></label><span class="err" id="askPassErr"></span><div class="acts-row"><button class="btn" id="askPassNo" type="button">Cancel</button><button class="btn primary" id="askPassYes" type="submit">Open</button></div></form></div>
   <div class="sheet-veil" id="ask" hidden><div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="askText"><p id="askText"></p><div class="acts-row"><button class="btn" id="askNo">Cancel</button><button class="btn primary" id="askYes">OK</button></div></div></div>
   <!-- (0.3.2) "Please wait" while a backup is opened, checked, restored or made -->
   <div class="sheet-veil busy-screen" id="busyScreen" hidden><div class="sheet" role="status" aria-live="polite"><i aria-hidden="true"></i><p><b id="busyText">Please wait…</b><small>This can take a little while. Keep {{APP_NAME}} open.</small></p></div></div>

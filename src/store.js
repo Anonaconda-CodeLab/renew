@@ -237,9 +237,15 @@ const RenewStore = (() => {
       // asked first: 'keep' (a plain backup on a phone with a passphrase: the restored cards are sealed with it),
       // 'replace' (an encrypted backup on a phone with a passphrase: the backup's passphrase takes its place), 'take'
       // (an encrypted backup on a phone without one: the backup's passphrase comes with it), or 'none'
-      async restoreEffect(file) {
+      // (0.4.1) 'same': an encrypted backup whose passphrase (given, already checked against the backup) also opens this phone, so nothing changes for the
+      // person; found by trying it on the phone's lock (one more PBKDF2, under a second)
+      async restoreEffect(file, passphrase) {
         const d = await describe(file), mine = await hasPassphrase();
         if (!d) return null;
+        if (d.sealed && mine && typeof passphrase === 'string' && passphrase) {
+          try { const k = await C().rawKey(await lockRecord(), passphrase); k.fill(0); return 'same'; }
+          catch (e) { if (!(e && e.name === 'WrongPassphrase')) throw e; }
+        }
         return d.sealed ? (mine ? 'replace' : 'take') : (mine ? 'keep' : 'none');
       },
       // replace everything on the device with a backup's contents (the passphrase is needed for a sealed backup)

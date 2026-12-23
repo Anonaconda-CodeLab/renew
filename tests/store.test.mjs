@@ -263,6 +263,8 @@ test('0.3.3 (review finding 1): an encrypted backup brings its own passphrase, r
   const p = await fresh();
   await p.s.setPassphrase('phone passphrase', FAST);
   assert.equal(await p.s.restoreEffect(sealed), 'replace');
+  assert.equal(await p.s.restoreEffect(sealed, 'backup passphrase'), 'replace', 'a different passphrase');
+  assert.equal(await p.s.restoreEffect(await p.s.backup(NOW), 'phone passphrase'), 'same', '(0.4.1) made with the phone\'s own passphrase');
   await p.s.restore(sealed, 'backup passphrase');
   p.s.lock();
   await assert.rejects(p.s.unlock('phone passphrase'), { name: 'WrongPassphrase' });

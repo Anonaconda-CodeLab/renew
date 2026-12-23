@@ -564,6 +564,8 @@ public class RenewPlugin extends Plugin {
         r.put("available", RenewKeystore.available(getContext()));
         r.put("mode", Build.VERSION.SDK_INT >= 30 ? "both" : "fingerprint");
         r.put("enabled", RenewKeystore.enabled(getContext()));
+        // (0.4.1) whether Android offers a strong fingerprint to apps now (a Pixel 6 Pro went straight to the PIN)
+        r.put("fingerprint", RenewKeystore.strongFingerprint(getContext()));
         call.resolve(r);
     }
 
