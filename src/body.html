@@ -56,8 +56,9 @@
       <label class="field" id="pOldRow">Current passphrase<input id="pOld" type="password" class="text-in" autocomplete="off" autocapitalize="off" spellcheck="false" translate="no"></label>
       <div class="field" id="pNewRow">
         <label for="pNew">New passphrase</label>
-        <div class="date-row"><input id="pNew" type="password" class="text-in" autocomplete="off" autocapitalize="off" spellcheck="false" translate="no"><button class="btn small" id="btnSuggest" type="button">Suggest one</button></div>
+        <div class="date-row"><input id="pNew" type="password" class="text-in" autocomplete="off" autocapitalize="off" spellcheck="false" translate="no"><button class="btn small" id="btnSuggest" type="button">Suggest one</button><button class="btn small native-on" id="btnCopyPass" type="button">Copy</button></div>
         <small id="pStrength" aria-live="polite"></small>
+        <small class="native-on copy-note">Copy is for pasting it into a password manager. Writing it on paper is safest.</small>
       </div>
       <label class="field" id="pAgainRow">The new passphrase again<input id="pAgain" type="password" class="text-in" autocomplete="off" autocapitalize="off" spellcheck="false" translate="no"></label>
       <label class="check"><input type="checkbox" id="pShow"><span>Show them</span></label>

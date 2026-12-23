@@ -210,3 +210,18 @@ test('limits: photos per card and photo size', async () => {
   const { card: c2 } = await s.save({ name: 'Big', expires: '2027-01-01' }, NOW);
   await assert.rejects(s.addPhoto(c2.id, new Uint8Array(25 * 1024 * 1024 + 1)), RangeError);
 });
+
+test('0.3.1: wipe removes every card, photo, setting and the passphrase, at once', async () => {
+  const { be, s } = await fresh();
+  const { card } = await s.save(passport, NOW);
+  await s.addPhoto(card.id, JPEG);
+  await s.setSetting('order', 'mdy');
+  await s.setPassphrase('correct horse battery', FAST);
+  await s.wipe();
+  assert.deepEqual(await s.cards(), []);
+  assert.equal(await s.hasPassphrase(), false);
+  assert.equal(await s.setting('order'), undefined);
+  assert.equal(s.unlocked(), false);
+  assert.equal(dump(be).length < 40, true, 'nothing stored: ' + dump(be).length);
+});
+

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.1
+- Setting a passphrase: **Copy**, for pasting it into a password manager (Android's password fields offer no Copy; the
+  owner, 23 Dec 2026). The copy is marked sensitive (no preview on Android 13 and later) and the clipboard is emptied
+  after a minute unless something else was copied since.
+  Before every copy Renew says what copying does and doesn't do (who can read the clipboard, the sensitive mark, the
+  minute, a keyboard's own history), and the manual says the same.
+- Fixed: "Forgotten your passphrase? Delete everything" deleted nothing and left Renew stuck on "Unlocking…" (it asked
+  for the whole database to be deleted while Renew still had it open; the owner's test, 23 Dec 2026). It now empties
+  every card, photo, setting and the passphrase in one step, and checks that nothing is left.
+- Cancel and Save stay at the bottom of the screen on a card's form and the passphrase form, so Save is always in
+  reach (the owner: it needed scrolling to).
+
 ## 0.3.0
 Step 6, the passphrase; and expired cards.
 - **Passphrase (optional), Settings → Passphrase:** set, change, remove, lock now. With one, numbers, notes, photos and

@@ -151,3 +151,9 @@ test('0.2.0: the reminder notification shows no names, and the daily check is in
   const B = r('mobile/android/app/src/main/java/com/anonacondacodelab/renew/RenewBootReceiver.java');
   assert.match(B, /RenewReminders\.schedule\(context\)/); assert.ok(!/check\(/.test(B), 'a restart only sets the alarm');
 });
+
+test('0.3.1: a copied passphrase is marked sensitive and emptied after a minute', () => {
+  const j = r('mobile/android/app/src/main/java/com/anonacondacodelab/renew/RenewPlugin.java');
+  assert.match(j, /ClipDescription\.EXTRA_IS_SENSITIVE : "android\.content\.extra\.IS_SENSITIVE", true/);
+  assert.match(j, /cm\.clearPrimaryClip\(\)/); assert.match(j, /}, 60_000L\);/);
+});

@@ -72,6 +72,7 @@ const RenewNative = NATIVE ? {
   testReminder: () => nativeCall('Renew', 'testReminder'),
   pauseStatus: () => nativeCall('Renew', 'pauseStatus'),           // { paused }: "Pause app activity if unused" is on
   openPauseSettings: () => nativeCall('Renew', 'openPauseSettings'),
+  copySecret: text => nativeCall('Renew', 'copySecret', { text }),  // a passphrase: marked sensitive, emptied after a minute
   openUrl: url => nativeCall('Renew', 'openUrl', { url })
 } : null;
 

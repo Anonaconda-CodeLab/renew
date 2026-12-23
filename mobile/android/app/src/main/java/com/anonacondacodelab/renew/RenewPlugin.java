@@ -5,6 +5,8 @@ package com.anonacondacodelab.renew;
 import android.Manifest;
 import android.app.Activity;
 import android.content.ClipData;
+import android.content.ClipDescription;
+import android.content.ClipboardManager;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
@@ -12,6 +14,9 @@ import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PersistableBundle;
 import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
@@ -507,6 +512,39 @@ public class RenewPlugin extends Plugin {
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             getContext().startActivity(i);
         }
+        call.resolve();
+    }
+
+    // ---------- copying a passphrase (0.3.1) ----------
+    private ClipboardManager.OnPrimaryClipChangedListener clipWatch;
+    private boolean clipOurs;
+
+    /** Copies a passphrase for pasting into a password manager: marked sensitive, so Android 13 and later don't show
+        it in the "copied" preview (and well-behaved keyboards don't keep it), and emptied from the clipboard after a
+        minute unless something else was copied since. A keyboard's own clipboard history is out of Renew's reach. */
+    @PluginMethod
+    public void copySecret(PluginCall call) {
+        String text = call.getString("text", "");
+        if (text.isEmpty() || text.length() > 1000) { call.reject("nothing to copy"); return; }
+        ClipboardManager cm = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm == null) { call.reject("no clipboard"); return; }
+        ClipData clip = ClipData.newPlainText("Renew passphrase", text);
+        PersistableBundle extras = new PersistableBundle();
+        extras.putBoolean(Build.VERSION.SDK_INT >= 33 ? ClipDescription.EXTRA_IS_SENSITIVE : "android.content.extra.IS_SENSITIVE", true);
+        clip.getDescription().setExtras(extras);
+        if (clipWatch != null) cm.removePrimaryClipChangedListener(clipWatch);
+        clipOurs = true;
+        cm.setPrimaryClip(clip);
+        // anything copied after this is someone else's: it isn't cleared
+        clipWatch = () -> clipOurs = false;
+        new Handler(Looper.getMainLooper()).post(() -> cm.addPrimaryClipChangedListener(clipWatch));
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (clipWatch != null) { cm.removePrimaryClipChangedListener(clipWatch); clipWatch = null; }
+            if (!clipOurs) return;
+            clipOurs = false;
+            if (Build.VERSION.SDK_INT >= 28) cm.clearPrimaryClip();
+            else cm.setPrimaryClip(ClipData.newPlainText("", ""));
+        }, 60_000L);
         call.resolve();
     }
 }

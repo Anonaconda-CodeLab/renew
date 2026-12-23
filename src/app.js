@@ -845,9 +845,10 @@
     if (!(await ask('Delete every card, photo and setting on this phone? This can\'t be undone.', 'Delete everything'))) return;
     if (!(await ask('Really delete everything? Without the passphrase, nothing can be brought back.', 'Yes, delete it all'))) return;
     try {
-      await new Promise((ok, no) => { const r = indexedDB.deleteDatabase('renew'); r.onsuccess = ok; r.onerror = () => no(r.error); r.onblocked = ok; });
-      store = await RenewStore.open(RenewStore.indexedDB('renew'));
-      await refreshPass(); syncReminders();
+      await store.wipe();
+      try { localStorage.removeItem(SUP_KEY); } catch (e) {}
+      await refreshPass(); syncReminders(); showPassState();
+      if (await store.hasPassphrase() || (await store.cards()).length) throw new Error('Something was left behind.');
       toast('Everything was deleted.'); home();
     } catch (e) { failed('Could not delete', e); }
   };
@@ -880,6 +881,21 @@
   $('btnSuggest').onclick = () => {
     const s = RenewPass.suggest(5);
     $('pNew').value = s; $('pAgain').value = s; $('pShow').checked = true; showPassText(); showStrength();
+  };
+  // (0.3.1) for pasting into a password manager (Android fields for passwords offer no Copy)
+  $('btnCopyPass').onclick = async () => {
+    const v = $('pNew').value;
+    if (!v) { toast('Type or suggest a passphrase first.'); return; }
+    // (0.3.1) what copying does and doesn't do, said before every copy (the owner, 23 Dec 2026: make it all clear)
+    if (!(await ask('Copy the passphrase? While it is on the clipboard, the app in front of you and your keyboard can '
+      + 'read it. Renew marks it as sensitive, so Android 13 and later don\'t show it, and empties the clipboard after a '
+      + 'minute. Some keyboards keep their own clipboard history, which Renew can\'t empty: if yours does, delete it '
+      + 'there afterwards. Paste it into your password manager straight away.', 'Copy'))) return;
+    try {
+      goingAway();
+      await RenewNative.copySecret(v);
+      toast('Copied. Paste it into your password manager now: the clipboard is emptied in a minute.', 7000);
+    } catch (e) { failed('Could not copy', e); }
   };
   $('btnPassCancel').onclick = back;
   $('passForm').addEventListener('submit', async e => {

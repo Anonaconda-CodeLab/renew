@@ -118,7 +118,18 @@ stay readable on the phone so the reminders keep working, but Renew itself opens
 itself a minute after you leave it (taking a photo, choosing a file or sharing doesn't count). **Lock now** locks it at
 once. Anything unsaved in a card's form is lost when Renew locks.
 
-**Suggest one** gives five random words, which is strong and easy to type. Write the passphrase down and keep it
+**Suggest one** gives five random words, which is strong and easy to type. **Copy** is there for pasting the passphrase
+into a password manager. It is only on the screen where you set or change the passphrase, never when unlocking, and
+it only copies when you tap it. What it does and doesn't do:
+
+- While the passphrase is on the clipboard, the app you're using and your keyboard can read it; other apps can't.
+  Android 12 and later show a notice when an app reads the clipboard.
+- Renew marks it as sensitive, so Android 13 and later don't show it in the "copied" preview.
+- Renew empties the clipboard after a minute, unless you've copied something else in the meantime.
+- Some keyboards keep their own clipboard history, and Renew can't empty that. If yours does, delete the passphrase
+  there once it's in your password manager.
+
+Writing the passphrase on paper and keeping it somewhere safe is the safest of all. Write the passphrase down and keep it
 somewhere safe: **if you forget it, nothing can bring your numbers, notes and photos back**, not Renew, not the studio,
 no one. Backups made with a passphrase need the same passphrase to restore. If you've forgotten it, the unlock screen
 can only delete everything so you can start again.

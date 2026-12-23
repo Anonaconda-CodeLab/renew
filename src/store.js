@@ -149,6 +149,9 @@ const RenewStore = (() => {
       // ---------- the passphrase ----------
       async unlock(passphrase) { key = await C().unlock(await lockRecord(), passphrase); },
       lock() { key = null; },
+      // (0.3.1) everything gone, the passphrase too, in one transaction: "Forgotten your passphrase? Delete everything"
+      // (0.3.0 deleted the whole database instead, which waited for Renew's own open connection and never happened)
+      async wipe() { await b.replace({ cards: [], pieces: [], meta: [] }); key = null; },
       unlocked: () => !!key,
       // first passphrase: every private part is encrypted, then the lock is kept (in that order, so a passphrase is
       // never on record for data that isn't yet encrypted with it)
