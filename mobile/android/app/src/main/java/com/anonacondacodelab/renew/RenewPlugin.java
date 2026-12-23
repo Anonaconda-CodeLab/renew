@@ -357,6 +357,10 @@ public class RenewPlugin extends Plugin {
 
     // ---------- sharing: copy into the private share folder, then open the share sheet ----------
     private File shareDir() { return new File(getContext().getCacheDir(), "share"); }
+    // (0.4.3, CodeRabbit S10) each share in its own randomly named folder, so an app given an earlier share can't read
+    // a later one through the same address
+    private String shareRun = "none";
+    private File shareRunDir() { return new File(shareDir(), shareRun); }
 
     private static void deleteTree(File f) {
         File[] kids = f.listFiles();
@@ -375,8 +379,9 @@ public class RenewPlugin extends Plugin {
     public void shareBegin(PluginCall call) {
         File d = shareDir();
         deleteTree(d);   // nothing from an earlier share is kept
+        shareRun = java.util.UUID.randomUUID().toString();
         //noinspection ResultOfMethodCallIgnored
-        d.mkdirs();
+        shareRunDir().mkdirs();
         call.resolve();
     }
 
@@ -385,7 +390,7 @@ public class RenewPlugin extends Plugin {
         int index = call.getInt("index", 0);
         boolean first = Boolean.TRUE.equals(call.getBoolean("first", false));
         try {
-            File dir = new File(shareDir(), String.valueOf(index));
+            File dir = new File(shareRunDir(), String.valueOf(index));
             if (first) { deleteTree(dir); }
             //noinspection ResultOfMethodCallIgnored
             dir.mkdirs();
@@ -407,7 +412,7 @@ public class RenewPlugin extends Plugin {
             ArrayList<Uri> uris = new ArrayList<>();
             String type = null;
             for (int i = 0; i < count; i++) {
-                File[] files = new File(shareDir(), String.valueOf(i)).listFiles();
+                File[] files = new File(shareRunDir(), String.valueOf(i)).listFiles();
                 if (files == null || files.length == 0) continue;
                 uris.add(FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", files[0]));
                 String m = i < mimes.length() ? mimes.getString(i) : "application/octet-stream";
@@ -523,6 +528,9 @@ public class RenewPlugin extends Plugin {
     // ---------- copying a passphrase (0.3.1) ----------
     private ClipboardManager.OnPrimaryClipChangedListener clipWatch;
     private boolean clipOurs;
+    // (0.4.3, CodeRabbit C1) one timer at a time: copying again restarts the minute
+    private final Handler clipMain = new Handler(Looper.getMainLooper());
+    private Runnable clipClear;
 
     /** Copies a passphrase for pasting into a password manager: marked sensitive, so Android 13 and later don't show
         it in the "copied" preview (and well-behaved keyboards don't keep it), and emptied from the clipboard after a
@@ -538,18 +546,22 @@ public class RenewPlugin extends Plugin {
         extras.putBoolean(Build.VERSION.SDK_INT >= 33 ? ClipDescription.EXTRA_IS_SENSITIVE : "android.content.extra.IS_SENSITIVE", true);
         clip.getDescription().setExtras(extras);
         if (clipWatch != null) cm.removePrimaryClipChangedListener(clipWatch);
+        if (clipClear != null) clipMain.removeCallbacks(clipClear);
         clipOurs = true;
         cm.setPrimaryClip(clip);
         // anything copied after this is someone else's: it isn't cleared
         clipWatch = () -> clipOurs = false;
-        new Handler(Looper.getMainLooper()).post(() -> cm.addPrimaryClipChangedListener(clipWatch));
-        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+        final ClipboardManager.OnPrimaryClipChangedListener watch = clipWatch;
+        clipMain.post(() -> { if (clipWatch == watch) cm.addPrimaryClipChangedListener(watch); });
+        clipClear = () -> {
+            clipClear = null;
             if (clipWatch != null) { cm.removePrimaryClipChangedListener(clipWatch); clipWatch = null; }
             if (!clipOurs) return;
             clipOurs = false;
             if (Build.VERSION.SDK_INT >= 28) cm.clearPrimaryClip();
             else cm.setPrimaryClip(ClipData.newPlainText("", ""));
-        }, 60_000L);
+        };
+        clipMain.postDelayed(clipClear, 60_000L);
         call.resolve();
     }
 

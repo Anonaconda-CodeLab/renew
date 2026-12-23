@@ -115,3 +115,11 @@ test('the data key can\'t be taken out of memory, and places must be plain', asy
   await assert.rejects(globalThis.crypto.subtle.exportKey('raw', key));
   await assert.rejects(C.encryptText(key, 'x', 'card:<script>'), TypeError);
 });
+
+test('0.4.3 (CodeRabbit D8): relock refuses a round count create would refuse', async () => {
+  const C = globalThis.RenewCrypto;
+  const { lock } = await C.create('old words', { iterations: 100000 });
+  for (const iterations of [99999, 10000001, 1.5]) await assert.rejects(C.relock(lock, 'old words', 'new words', { iterations }), RangeError);
+  const ok = await C.relock(lock, 'old words', 'new words', { iterations: 100000 });
+  await C.unlock(ok, 'new words');
+});

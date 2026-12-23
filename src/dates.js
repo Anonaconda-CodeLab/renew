@@ -131,11 +131,14 @@ const RenewDates = (() => {
     while ((m = TEXT_DMY.exec(text))) {
       const mo = monthOf(m[2]), thai = /[\u0E00-\u0E7F]/.test(m[2]), y = year(m[3], thai), d = +m[1];
       if (mo && realDate(y, mo, d)) add(m, [iso(y, mo, d)], { worded: true });
+      // (0.4.3, CodeRabbit T4) an impossible full date ("31 April 2031") is not read as its month and year
+      else if (mo) taken.push([m.index, m.index + m[0].length]);
     }
     TEXT_MDY.lastIndex = 0;
     while ((m = TEXT_MDY.exec(text))) {
       const mo = monthOf(m[1]), y = year(m[3], false), d = +m[2];
       if (mo && realDate(y, mo, d)) add(m, [iso(y, mo, d)], { worded: true });
+      else if (mo && free(m.index, m.index + m[0].length)) taken.push([m.index, m.index + m[0].length]);
     }
     NUM_DATE.lastIndex = 0;
     while ((m = NUM_DATE.exec(text))) {

@@ -96,8 +96,11 @@ const RenewCrypto = (() => {
     },
     // the same data key under a new passphrase (and, if given, a new round count)
     async relock(lock, oldPassphrase, newPassphrase, opts) {
+      const iterations = (opts && opts.iterations) || Math.max(lock.iterations, ITERATIONS);
+      // (0.4.3, CodeRabbit D8) the same limits as create, checked before anything is opened
+      if (!Number.isInteger(iterations) || iterations < MIN_ITER || iterations > MAX_ITER) throw new RangeError('iterations');
       const raw = await openRaw(lock, oldPassphrase);
-      try { return await lockWith(raw, newPassphrase, (opts && opts.iterations) || Math.max(lock.iterations, ITERATIONS)); }
+      try { return await lockWith(raw, newPassphrase, iterations); }
       finally { raw.fill(0); }
     },
     // the lock was made with fewer rounds than Renew now uses

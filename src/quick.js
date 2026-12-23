@@ -54,6 +54,8 @@ const RenewQuick = (() => {
             return 'open';
           } catch (e) {
             if (raw) raw.fill(0);
+            // (0.4.3, CodeRabbit S6) only a key that doesn't fit turns it off; a storage error is just an error
+            if (raw && !(e && e.name === 'Damaged')) return 'error';
             await off();
             return 'invalidated';
           }

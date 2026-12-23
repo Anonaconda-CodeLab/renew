@@ -159,7 +159,8 @@ test('0.2.0: the reminder notification shows no names, and the daily check is in
 test('0.3.1: a copied passphrase is marked sensitive and emptied after a minute', () => {
   const j = r('mobile/android/app/src/main/java/com/anonacondacodelab/renew/RenewPlugin.java');
   assert.match(j, /ClipDescription\.EXTRA_IS_SENSITIVE : "android\.content\.extra\.IS_SENSITIVE", true/);
-  assert.match(j, /cm\.clearPrimaryClip\(\)/); assert.match(j, /}, 60_000L\);/);
+  assert.match(j, /cm\.clearPrimaryClip\(\)/); assert.match(j, /clipMain\.postDelayed\(clipClear, 60_000L\);/);
+  assert.match(j, /if \(clipClear != null\) clipMain\.removeCallbacks\(clipClear\);/, '(0.4.3, C1) copying again restarts the minute');
 });
 
 test('fingerprint unlock (0.4.0): the Keystore key as agreed with operations; nothing logged; exact APK permissions', () => {
@@ -210,6 +211,20 @@ test('fingerprint review finding B (0.4.2): locking closes and empties the quest
   const close = a.slice(a.indexOf('function closeSheets()'), a.indexOf('function lockApp()'));
   for (const x of [/\$\('askPassIn'\)\.value = ''/, /\$\('askPassShow'\)\.checked = false/, /\$\('askPassIn'\)\.type = 'password'/, /if \(passDone\) passDone\(null\)/, /if \(askDone\) askDone\(false\)/])
     assert.match(close, x);
-  assert.match(a, /function lockApp\(\) \{\s*if \(!hasPass \|\| !store\) return;\s*closeSheets\(\);/);
+  assert.match(a, /function lockApp\(\) \{\s*if \(!hasPass \|\| !store\) return;\s*cardReq\+\+;\s*closeSheets\(\);/);
   assert.match(a, /closeSheets\(\); store\.lock\(\); lockedAway = true;/, 'the background lock too');
+});
+
+test('0.4.3 (CodeRabbit L2): the exact permission check counts uses-permission-sdk-23 lines too', () => {
+  for (const w of ['.github/workflows/android.yml', '.github/workflows/android-debug.yml'])
+    assert.ok(r(w).includes(`GOT=$(sed -n "s/^uses-permission\\(-sdk-23\\)\\{0,1\\}: name='\\([^']*\\)'.*/\\2/p" perms.txt`), w);
+});
+
+test('0.4.3 (CodeRabbit S10, R2, R3): own folder per share; blocked reminders stay due; a silenced channel counts', () => {
+  const dir = 'mobile/android/app/src/main/java/com/anonacondacodelab/renew/';
+  const j = r(dir + 'RenewPlugin.java'), m = r(dir + 'RenewReminders.java');
+  assert.match(j, /shareRun = java\.util\.UUID\.randomUUID\(\)\.toString\(\);/);
+  for (const x of ['shareChunk', 'shareSend']) assert.ok(!new RegExp(`public void ${x}[\\s\\S]*?new File\\(shareDir\\(\\), String`).test(j.slice(j.indexOf('public void ' + x), j.indexOf('public void ' + x) + 1500)), x);
+  assert.match(m, /if \(!due\.isEmpty\(\) && !notify\(c, due\.size\(\)\)\) return 0;\s*p\.edit\(\)\.putString\("last", today\)\.apply\(\);/);
+  assert.match(m, /ch\.getImportance\(\) == NotificationManager\.IMPORTANCE_NONE\) return false;/);
 });

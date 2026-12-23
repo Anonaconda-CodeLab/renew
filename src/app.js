@@ -101,6 +101,7 @@
     pop();
   }
   function pop() {
+    if (store && lockedNow()) { showUnlock(); return; }   // (0.4.3, CodeRabbit S3) never paint a screen while locked
     nav.pop();
     const to = nav[nav.length - 1] || 'scrHome';
     if (!nav.length) nav.push(to);
@@ -122,7 +123,8 @@
     home();
   };
   $('btnAbout').onclick = () => { if (store && lockedNow()) return; if (nav[nav.length - 1] !== 'scrAbout') go('scrAbout'); };
-  for (const [b, s] of [['btnHelp', 'scrHelp'], ['btnLicences', 'scrLicences'], ['btnSettings', 'scrSettings']]) $(b).onclick = () => go(s);
+  // (0.4.3, CodeRabbit T2) the lower "User manual" button too
+  for (const [b, s] of [['btnHelp', 'scrHelp'], ['btnHelp2', 'scrHelp'], ['btnLicences', 'scrLicences'], ['btnSettings', 'scrSettings']]) if ($(b)) $(b).onclick = () => go(s);
   for (const b of ['btnAboutBack', 'btnHelpBack', 'btnLicencesBack', 'btnSettingsBack', 'btnCardBack', 'btnAddBack', 'btnPhotoBack', 'btnRenewCancel']) $(b).onclick = back;
   // the list at the top jumps to a licence's text, and each text back to the list (no change to the address); as Flatbed
   $('scrLicences').addEventListener('click', e => {
@@ -139,6 +141,7 @@
   const GROUPS = [['overdue', 'Expired'], ['soon', 'Due soon'], ['later', 'Later'], ['nodate', 'No date yet'], ['lifelong', 'Never expires'], ['done', 'No longer needed']];
   const CHIP = { overdue: 'high', soon: 'medium', later: 'ok', nodate: '', lifelong: 'ok', done: '' };
   async function renderHome() {
+    if (store && lockedNow()) return;   // (0.4.3, S3)
     if (!store) return;
     const all = await store.cards(), day = today(), q = $('q').value;
     $('intro').hidden = all.length > 0;
@@ -221,14 +224,15 @@
     $('fNote').value = card.note || '';
     $('more').open = !isNew && !!(card.issued || card.repeat || card.number || card.note);
     for (const e of ['eName', 'eExpires', 'eIssued']) $(e).textContent = '';
-    for (const pid of card.photos || []) ed.photos.push({ pid, url: '', busy: false });
+    for (const pid of card.photos || []) ed.photos.push({ pid, url: '', busy: false, turns: 0 });   // (0.4.3, CodeRabbit T3)
     syncForm(); renderReminders(); renderEditPhotos();
     if (!isNew) for (const p of ed.photos) loadKept(p);
   }
   async function loadKept(p) {
     // (0.1.4) the kept copy can be read again ("Read the date from this photo"); reading it doesn't change what is kept
-    try { const b = await store.photo(ed.id, p.pid); if (b) { p.blob = new Blob([b], { type: 'image/jpeg' }); p.key = 'k' + (++seq); p.url = URL.createObjectURL(p.blob); renderEditPhotos(); } }
-    catch (e) { failed('Could not open a photo', e); }
+    const mine = ed;   // (0.4.3, CodeRabbit D6) a late result for a form that was left is dropped
+    try { const b = await store.photo(mine.id, p.pid); if (ed !== mine) return; if (b) { p.blob = new Blob([b], { type: 'image/jpeg' }); p.key = 'k' + (++seq); p.url = URL.createObjectURL(p.blob); renderEditPhotos(); } }
+    catch (e) { if (ed === mine) failed('Could not open a photo', e); }
   }
   function syncForm() {
     const doc = $('fKind').value === 'document', life = $('fLifelong').checked;
@@ -308,15 +312,19 @@
     // read the date straight away when the card has none yet
     const reading = !!read || (!$('fExpires').value && !$('fLifelong').checked);
     if (reading) openRead(added[0], true);
+    const mine = ed;   // (0.4.3, CodeRabbit D6) the form these photos belong to
     for (const p of added) {
       try {
         await findPage(p);
         await develop(p, reading);
       } catch (e) {
-        ed.photos.splice(ed.photos.indexOf(p), 1);
+        if (ed !== mine) return;
+        const at = ed.photos.indexOf(p);
+        if (at >= 0) ed.photos.splice(at, 1);
         if (reading && rd && rd.p === p) { readFailed(e); }
         else failed('Could not use the photo', e);
       }
+      if (ed !== mine) return;
       renderEditPhotos();
     }
     if (reading && rd && added.length > 1 && !(rd.p.read && rd.p.read.expiry)) {
@@ -441,9 +449,13 @@
         (errs.eName ? $('fName') : errs.eExpires ? $('fExpires') : $('fIssued')).focus();
         return;
       }
+      // (0.4.3, CodeRabbit D5) the card exists now: a retry after a failed photo saves this card again, not a new one
+      if (ed.isNew === undefined) ed.isNew = !ed.id;
+      ed.id = card.id;
       for (const pid of ed.removed) await store.removePhoto(card.id, pid);
+      ed.removed = [];
       for (const p of ed.photos) if (!p.pid && p.bytes) p.pid = await store.addPhoto(card.id, p.bytes);
-      const isNew = !ed.id;
+      const isNew = ed.isNew;
       dropEdit();
       syncReminders(); askNotifyOnce(card);
       if (isNew) countUse();
@@ -684,10 +696,13 @@
   leave.scrCorners = async () => { if (cn) { URL.revokeObjectURL(cn.url); cn = null; } return true; };
 
   // ---------- a card ----------
-  let shown = null, shownUrls = [];
+  let shown = null, shownUrls = [], cardReq = 0;
   async function openCard(id, again) {
+    const req = ++cardReq;
     let c;
-    try { c = await store.card(id); } catch (e) { failed('Could not open the card', e); return; }
+    try { c = await store.card(id); } catch (e) { if (req === cardReq && !lockedNow()) failed('Could not open the card', e); return; }
+    // (0.4.3, CodeRabbit S2) locked meanwhile, or another card asked for: the result is dropped
+    if (req !== cardReq || lockedNow()) return;
     if (!c) { home(); return; }
     shown = id;
     if (!again) go('scrCard');
@@ -734,7 +749,12 @@
     for (const [k, v, mine] of rows) { const dd = el('dd', mine ? 'mine' : '', v); if (mine) dd.setAttribute('translate', 'no'); dl.append(el('dt', '', k), dd); }
   }
   $('btnEdit').onclick = async () => {
-    try { const c = await store.card(shown); startEdit(c, false); go('scrEdit'); } catch (e) { failed('Could not open the card', e); }
+    const req = ++cardReq;
+    try {
+      const c = await store.card(shown);
+      if (req !== cardReq || lockedNow() || !c) return;   // (0.4.3, S2)
+      startEdit(c, false); go('scrEdit');
+    } catch (e) { if (req === cardReq && !lockedNow()) failed('Could not open the card', e); }
   };
   $('btnDelete').onclick = async () => {
     const c = (await store.cards()).find(x => x.id === shown);
@@ -810,6 +830,7 @@
     try { await store.setSetting('order', order); } catch (e) { failed('Could not save the setting', e); }
   });
 
+  const defaultOrder = () => /^en-US\b/i.test(navigator.language || '') ? 'mdy' : 'dmy';
   // ---------- the passphrase and locking (0.3.0, step 6; src/crypto.js, src/store.js, src/pass.js) ----------
   // With a passphrase, numbers, notes, photos and backups are encrypted; names and dates stay readable on the device so
   // the reminders work while Renew is locked. Renew opens locked and locks itself a minute after it was left, except
@@ -833,6 +854,7 @@
   }
   function lockApp() {
     if (!hasPass || !store) return;
+    cardReq++;
     closeSheets();
     store.lock();
     for (const u of shownUrls) URL.revokeObjectURL(u);
@@ -880,7 +902,7 @@
       unlockMs = Math.round(performance.now() - t0);
       $('uPass').value = ''; idleSoon();
       const again = quickLost;
-      home();
+      home(); flushShared();
       if (again) quickAgain('Turn on unlocking with your fingerprint or phone PIN again?', p);
     } catch (err) {
       $('eUnlock').textContent = err && err.name === 'WrongPassphrase' ? 'That passphrase isn\'t right.' : (err && err.message) || String(err);
@@ -959,6 +981,8 @@
     } else if (!(await ask('Remove the passphrase? Numbers, notes, photos and backups will no longer be encrypted.', 'Remove it'))) return;
     const btn = $('btnPassSave'), label = btn.textContent;
     btn.disabled = true; btn.textContent = passMode === 'remove' ? 'Decrypting…' : 'Encrypting…';
+    // (0.4.3, CodeRabbit D3) "Please wait" over everything while the cards are converted, so nothing else can change them
+    await busy(passMode === 'remove' ? 'Decrypting your cards… Please wait.' : passMode === 'set' ? 'Encrypting your cards… Please wait.' : 'Changing the passphrase… Please wait.');
     try {
       if (passMode === 'set') await store.setPassphrase(nw);
       else if (passMode === 'change') { await store.changePassphrase(old, nw); await quick().afterChangePassphrase(); }
@@ -969,7 +993,7 @@
       back(); showPassState();
     } catch (x) {
       err(x && x.name === 'WrongPassphrase' ? 'The current passphrase isn\'t right.' : (x && x.message) || String(x));
-    } finally { btn.disabled = false; btn.textContent = label; }
+    } finally { busy(null); btn.disabled = false; btn.textContent = label; }
   });
   function showPassState() {
     $('passState').textContent = hasPass
@@ -1008,6 +1032,7 @@
     $('quickGone').hidden = !quickLost;
     const st = await quick().status();
     $('btnQuick').hidden = !st.enabled;
+    $('forgotQuick').hidden = !st.enabled;   // (0.4.3, CodeRabbit S7)
     if (st.enabled && !document.hidden) quickOpen();
   }
   async function quickOpen() {
@@ -1018,7 +1043,7 @@
       const t0 = performance.now();
       const r = await quick().open();
       awayUntil = 0;
-      if (r === 'open') { unlockMs = Math.round(performance.now() - t0); quickLost = false; idleSoon(); home(); return; }
+      if (r === 'open') { unlockMs = Math.round(performance.now() - t0); quickLost = false; idleSoon(); home(); flushShared(); return; }
       if (r === 'invalidated') { quickLost = true; $('quickGone').hidden = false; $('btnQuick').hidden = true; }
       else if (r === 'lockout') $('eUnlock').textContent = 'Too many tries. Use your passphrase, or wait and try again.';
       else if (r === 'error') $('eUnlock').textContent = 'Your fingerprint or PIN couldn\'t be used just now. Use your passphrase.';
@@ -1168,6 +1193,8 @@
   };
   $('fileRestore').onchange = async e => {
     const f = e.target.files && e.target.files[0]; e.target.value = '';
+    // (0.4.3, CodeRabbit D9) a file too large to be a backup isn't read at all
+    if (f && f.size > 400 * 1024 * 1024) { toast('That file is too large to be a Renew backup.'); return; }
     if (f) { await busy('Opening the backup…'); restoreFrom(new Uint8Array(await f.arrayBuffer())); }
   };
   async function restoreFrom(bytes) {
@@ -1206,10 +1233,13 @@
       const r = await store.restore(bytes, pass);
       await quick().afterRestore();   // (0.4.0) always off after a restore: the data key may have changed
       await refreshPass();
+      // (0.4.3, CodeRabbit R4) the backup's settings, or the defaults when it has none; a time out of range is ignored
       const saved = await store.setting('order').catch(() => null);
-      if (saved === 'dmy' || saved === 'mdy') { order = saved; for (const x of document.querySelectorAll('input[name="order"]')) x.checked = x.value === order; }
+      order = saved === 'dmy' || saved === 'mdy' ? saved : defaultOrder();
+      for (const x of document.querySelectorAll('input[name="order"]')) x.checked = x.value === order;
       const rt = await store.setting('remTime').catch(() => null);
-      if (Number.isInteger(rt)) { remTime = rt; $('remTime').value = hhmm(rt); }
+      remTime = Number.isInteger(rt) && rt >= 0 && rt < 1440 ? rt : 9 * 60;
+      $('remTime').value = hhmm(remTime);
       syncReminders();
       busy(null);
       toast(`Restored ${plural(r.cards, 'card')}.`);
@@ -1247,6 +1277,13 @@
   }
 
   // ---------- photos shared to the Android app ("Share → Renew") ----------
+  // (0.4.3, CodeRabbit S3) photos shared to Renew before it has started or while it's locked wait here
+  let ready = false, sharedWaiting = null, showShared = () => {};
+  function flushShared() {
+    if (!sharedWaiting || !ready || lockedNow()) return;
+    const got = sharedWaiting; sharedWaiting = null;
+    showShared(got);
+  }
   if (NATIVE) {
     let taking = false;
     const take = async () => {
@@ -1254,6 +1291,14 @@
       try {
         const got = nativeFiles(await RenewNative.takeShared());
         if (!got.length) return;
+        // (0.4.3, CodeRabbit S3) shared photos wait until Renew has started and, with a passphrase, is unlocked
+        if (!ready || lockedNow()) { sharedWaiting = (sharedWaiting || []).concat(got); return; }
+        showShared(got);
+      } catch (e) { failed('Could not open the shared photos', e); }
+      finally { taking = false; }
+    };
+    showShared = async got => {
+      try {
         if (ed && nav[nav.length - 1] === 'scrEdit') { addPhotos(got); return; }
         if (ed && !(await closeEdit())) return;
         nav.length = 0; nav.push('scrHome');
@@ -1262,7 +1307,6 @@
         $('addPhotosNote').hidden = false;
         go('scrAdd');
       } catch (e) { failed('Could not open the shared photos', e); }
-      finally { taking = false; }
     };
     RenewNative.onShared(take);
     take();
@@ -1281,14 +1325,16 @@
     if (!hasPass && (await quick().status()).enabled) await quick().off();
     showPassState();
     const saved = await store.setting('order').catch(() => null);
-    order = saved === 'mdy' || saved === 'dmy' ? saved : /^en-US\b/i.test(navigator.language || '') ? 'mdy' : 'dmy';
+    order = saved === 'mdy' || saved === 'dmy' ? saved : defaultOrder();
     for (const r of document.querySelectorAll('input[name="order"]')) r.checked = r.value === order;
     const rt = await store.setting('remTime').catch(() => null);
     if (Number.isInteger(rt) && rt >= 0 && rt < 1440) remTime = rt;
     $('remTime').value = hhmm(remTime);
     syncReminders();
     donateShown();
-    if (!nav.length) home(); else renderHome();
+    ready = true;
+    home();
+    flushShared();
   })();
   paint('scrHome');
 })();

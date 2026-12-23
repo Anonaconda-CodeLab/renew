@@ -278,3 +278,10 @@ test('0.1.5: Thai driving licences expire on the birthday; used only for a Thai 
   assert.equal(find('ใบอนุญาต\nBirth Date 12 March 1980').expiry, null);
   assert.equal(find('Driving Licence\nIssue Date 9 February 2023\nBirth Date 12 March 1980', o).expiry, null);
 });
+
+test('0.4.3 (CodeRabbit T4): an impossible full date is not read as its month and year', () => {
+  const D = globalThis.RenewDates;
+  assert.deepEqual(D.datesIn('Expiry 31 April 2031', 'dmy'), []);
+  assert.deepEqual(D.datesIn('Expiry April 31, 2031', 'mdy'), []);
+  assert.equal(D.datesIn('Expiry April 2031', 'dmy')[0].options[0], '2031-04-30', 'a real month-only date still reads');
+});

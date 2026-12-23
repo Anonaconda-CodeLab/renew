@@ -280,3 +280,84 @@ test('0.3.3 (review finding 1): an encrypted backup brings its own passphrase, r
   assert.equal(await r.s.restoreEffect(new Uint8Array([1, 2, 3])), null);
 });
 
+
+// ---------- 0.4.3: CodeRabbit's review of PR #1 (claude/renew-coderabbit-triage.md) ----------
+test('0.4.3 D1: editing a "Not renewing" card keeps it that way', async () => {
+  const { s } = await fresh();
+  const { card } = await s.save(Object.assign({}, passport, { done: true }), NOW);
+  const { card: edited } = await s.save({ id: card.id, name: 'Passport', kind: 'document', type: 'passport', expires: '2031-04-15', note: 'moved' }, NOW);
+  assert.equal(edited.done, true);
+  assert.equal((await s.cards())[0].done, true);
+  const { card: back } = await s.save({ id: card.id, name: 'Passport', kind: 'document', type: 'passport', expires: '2031-04-15', done: false }, NOW);
+  assert.equal(back.done, false, 'an explicit change still works');
+});
+
+test('0.4.3 D2: a card change is all or nothing; backups leave out pieces with no card', async () => {
+  const { be, s } = await fresh();
+  await s.setPassphrase('five plain words to remember', FAST);
+  be._failNext = true;
+  await assert.rejects(s.save(passport, NOW), /storage/);
+  assert.equal(be._db.cards.size, 0); assert.equal(be._db.pieces.size, 0, 'no number or note piece without its card');
+  const { card } = await s.save(passport, NOW);
+  be._failNext = true;
+  await assert.rejects(s.remove(card.id), /storage/);
+  assert.equal((await s.card(card.id)).number, 'X0000000', 'nothing half-removed');
+  be._failNext = true;
+  await assert.rejects(s.addPhoto(card.id, JPEG), /storage/);
+  assert.deepEqual((await s.cards())[0].photos, []); assert.equal([...be._db.pieces.keys()].filter(k => k.includes(':photo:')).length, 0);
+  // a piece left behind by an older version: not in the backup, and the passphrase can still be removed
+  be._db.pieces.set('card:gone:number', new Uint8Array(40));
+  const other = await fresh();
+  await other.s.restore(await s.backup(NOW), 'five plain words to remember');
+  assert.ok(![...other.be._db.pieces.keys()].some(k => k.startsWith('card:gone:')));
+});
+
+test('0.4.3 S1: a lock while the passphrase is changed or a backup restored is never undone', async () => {
+  const { s } = await fresh();
+  await s.save(passport, NOW);
+  await s.setPassphrase('five plain words to remember', FAST);
+  const p = s.changePassphrase('five plain words to remember', 'another five words here', FAST);
+  s.lock();
+  await p;
+  assert.equal(s.unlocked(), false, 'still locked after the change finished');
+  await s.unlock('another five words here');
+  const file = await s.backup(NOW);
+  const r = s.restore(file, 'another five words here');
+  s.lock();
+  await r;
+  assert.equal(s.unlocked(), false, 'still locked after the restore finished');
+  // set while locking: the new passphrase is kept, the app stays locked
+  const f2 = await fresh();
+  const sp = f2.s.setPassphrase('five plain words to remember', FAST);
+  f2.s.lock(); await sp;
+  assert.equal(f2.s.unlocked(), false); assert.equal(await f2.s.hasPassphrase(), true);
+  // a plain backup restored while locking: nothing replaced
+  const plain = await (async () => { const o = await fresh(); await o.s.save({ name: 'Gym', kind: 'other' }, NOW); return o.s.backup(NOW); })();
+  await s.unlock('another five words here');
+  const rk = s.restore(plain);
+  s.lock();
+  await assert.rejects(rk, { name: 'Locked' });
+  assert.deepEqual((await s.cards()).map(c => c.name), ['Passport']);
+});
+
+test('0.4.3 S5: every restore drops the fingerprint key check', async () => {
+  const { be, s } = await fresh();
+  await s.setPassphrase('five plain words to remember', FAST);
+  (await s.rawKey('five plain words to remember')).fill(0);
+  assert.ok(be._db.meta.has('keycheck'));
+  const plain = await (async () => { const o = await fresh(); await o.s.save({ name: 'Gym', kind: 'other' }, NOW); return o.s.backup(NOW); })();
+  await s.restore(plain);
+  assert.ok(!be._db.meta.has('keycheck'), 'the "keep" restore too');
+});
+
+test('0.4.3 D4, D9: backups with an impossible date, or too large, are refused before anything changes', async () => {
+  const { s } = await fresh();
+  await s.save(passport, NOW);
+  const good = JSON.parse(new TextDecoder().decode(await s.backup(NOW)).slice(S.HEADER.length));
+  good.cards[0].expires = '2031-02-30';
+  const bad = new TextEncoder().encode(S.HEADER + JSON.stringify(good));
+  await assert.rejects(s.restore(bad), { name: 'BadBackup' });
+  assert.equal((await s.cards())[0].expires, '2031-04-15');
+  const huge = new Uint8Array(400 * 1024 * 1024 + 1);
+  assert.equal(await S.describe(huge), null);
+});

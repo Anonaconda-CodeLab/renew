@@ -25,7 +25,7 @@ def check(ok, what):
 
 FAKE = r"""
 (() => {
-  const ks = window.__ks = { available: true, mode: 'both', wrapped: null, next: null, calls: [], saved: '' };
+  const ks = window.__ks = { available: true, mode: 'both', wrapped: null, next: null, calls: [], saved: '', shared: null, listeners: {} };
   const answer = async (method, o) => {
     ks.calls.push(method);
     switch (method) {
@@ -40,13 +40,14 @@ FAKE = r"""
       case 'unlockDisable': ks.wrapped = null; return {};
       case 'notifyStatus': case 'requestNotify': return { allowed: true, asked: true };
       case 'pauseStatus': return { paused: false };
-      case 'getShared': return { files: [] };
+      case 'getShared': { const f = ks.shared; ks.shared = null; return { files: f ? [{ id: 9, name: 'shared.jpg', mime: 'image/jpeg', size: f.length }] : [] }; }
       case 'pickSaveLocation': return { uri: 'content://fake/backup' };
       case 'writeChunk': ks.saved = (o.first ? '' : ks.saved) + atob(o.data); return {};
       case 'pickFiles': return { files: [{ id: 1, name: 'backup.renew', size: ks.saved.length }] };
       case 'readShared': {
-        const part = ks.saved.slice(o.offset, o.offset + o.length);
-        return { data: btoa(part), eof: o.offset + o.length >= ks.saved.length };
+        const src = o.id === 9 ? ks.sharedBytes : ks.saved;
+        const part = src.slice(o.offset, o.offset + o.length);
+        return { data: btoa(part), eof: o.offset + o.length >= src.length };
       }
       default: return {};
     }
@@ -54,7 +55,7 @@ FAKE = r"""
   window.Capacitor = {
     isNativePlatform: () => true,
     nativePromise: (plugin, method, o) => answer(method, o || {}),
-    addListener: () => ({ remove() {} })
+    addListener: (plugin, ev, cb) => { ks.listeners[ev] = cb; return { remove() {} }; }
   };
 })();
 """
@@ -141,6 +142,18 @@ with sync_playwright() as pw:
     say('{ lockout: true }'); lock(); page.wait_for_function("() => window.__ks.next === null")
     check('Too many tries' in page.text_content('#eUnlock'), 'too many tries: says so, passphrase works')
     type_unlock(PASS); wait_home()
+
+    # (0.4.3, CodeRabbit S3) a photo shared to a locked Renew waits until it is unlocked; Back shows nothing
+    say('{ cancelled: true }'); lock(); page.wait_for_function("() => window.__ks.next === null")
+    page.evaluate("window.__ks.sharedBytes = 'not really a photo'; window.__ks.shared = window.__ks.sharedBytes; window.__ks.listeners.shared && window.__ks.listeners.shared()")
+    page.wait_for_function("() => window.__ks.calls.filter(c => c === 'getShared').length >= 2")
+    page.wait_for_timeout(500)
+    check(page.is_visible('#scrUnlock') and page.is_hidden('#scrAdd') and page.is_hidden('#scrHome'), '(0.4.3) shared photo while locked: still the unlock screen')
+    page.evaluate("window.renewBack && window.renewBack()"); page.wait_for_timeout(300)
+    check(page.is_visible('#scrUnlock') and page.is_hidden('#scrHome'), '(0.4.3) Back while locked stays on the unlock screen')
+    type_unlock(PASS); page.wait_for_selector('#scrAdd:not([hidden])', timeout=30000)
+    check(page.is_visible('#addPhotosNote') and 'shared to Renew' in page.text_content('#addPhotosNote'), '(0.4.3) after unlocking: the shared photo is offered')
+    page.evaluate("window.renewBack && window.renewBack()"); wait_home()
 
     # Android threw the key away: turned off, said why, offered again after the passphrase
     say('{ invalidated: true }'); lock(); page.wait_for_selector('#quickGone:not([hidden])')

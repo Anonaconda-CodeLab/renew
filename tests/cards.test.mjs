@@ -134,8 +134,22 @@ test('0.2.0: the daily check\'s schedule: reminder days with card numbers only, 
   assert.equal(C.dueBetween(s, '2026-12-09', T), 2);
   assert.equal(C.dueBetween(s, '2027-01-09', '2027-01-11'), 2, 'two reminder days for one card: one notice');
   assert.equal(C.dueBetween(s, T, T), 0, 'nothing twice');
-  // older than 60 days and further than 800 ahead are left out
-  assert.deepEqual(C.schedule([mk({ name: 'x', expires: '2030-01-01', reminders: [{ n: 1, unit: 'days' }] })], T), []);
+  // (0.4.3, CodeRabbit R1) far-off reminders are all handed over: a passport expiring in April 2031, saved now, gets
+  // its 9-months-before reminder (15 July 2030) and the rest; older than 60 days is left out, and overdue reminders stop
+  // two years after the expiry
+  const far = C.schedule([mk({ name: 'Passport', kind: 'document', type: 'passport', expires: '2031-04-15' })], T).map(x => x.d);
+  assert.equal(far[0], '2030-07-15');
+  assert.ok(far.includes('2031-04-14') && far.includes('2031-04-15') && far.includes('2031-04-16'));
+  assert.equal(far[far.length - 1] <= '2033-04-15' && far[far.length - 1] > '2033-04-01', true, 'weekly until two years after');
+  assert.deepEqual(C.schedule([mk({ name: 'x', expires: '2024-06-01', reminders: [{ n: 1, unit: 'days' }] })], T), [], 'over two years overdue: nothing');
+});
+
+test('0.4.3 (CodeRabbit D7): a repeat never suggests a past date, however old the expiry', () => {
+  const C = globalThis.RenewCards;
+  const card = { expires: '2000-01-01', repeat: { every: 1, unit: 'days' } };
+  assert.equal(C.nextByRepeat(card, '2026-12-23'), '2026-12-24');
+  assert.equal(C.nextByRepeat({ expires: '2000-01-31', repeat: { every: 1, unit: 'months' } }, '2026-12-23'), '2026-12-31');
+  assert.equal(C.nextByRepeat({ expires: '2000-02-29', repeat: { every: 1, unit: 'years' } }, '2026-12-23'), '2027-02-28');
 });
 
 test('0.3.0: an expired card keeps reminding (1, 3, 7 days after, then weekly) until renewed or "Not renewing"', () => {

@@ -36,7 +36,9 @@
   them. The passphrase screen says so when cards already exist, and the first start offers the passphrase before any
   card is added.
 - **Forgotten passphrase:** the sealed parts can't be recovered by anyone, Renew included; names and dates remain.
-  The unlock screen offers only "Delete everything and start again" (asked twice).
+  The unlock screen offers only "Delete everything and start again" (asked twice). (0.4.3) If fingerprint unlock is
+  on, it still opens Renew, and the screen says so; changing the passphrase and making a backup still need the old
+  one, by design (operations, 23 Dec 2026: otherwise anyone with the phone's PIN could set their own passphrase).
 - **Locking (0.3.0; timers 0.3.3, review finding 3):** with a passphrase, Renew opens locked and shows nothing (not
   even names) until unlocked. It drops the data key a minute after going to the background (a timer; leaving for the
   camera, a file picker, the share menu or Android's settings doesn't count, for up to 10 minutes), and after 5 minutes

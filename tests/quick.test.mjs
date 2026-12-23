@@ -267,3 +267,29 @@ test('the key check is not in backups, and a backup restored elsewhere never bri
   const q2 = Q.make(fakeKeystore(), other);
   assert.equal((await q2.status()).enabled, false);
 });
+
+test('0.4.3 S6: a storage error while checking the key is an error, not "Android threw the key away"', async () => {
+  const native = fakeKeystore();
+  const { q, s, be } = await phone(native);
+  await q.enable(PASS); s.lock();
+  const get = be.get;
+  be.get = async (st, k) => { if (k === 'keycheck') throw new Error('storage'); return get.call(be, st, k); };
+  assert.equal(await q.open(), 'error');
+  assert.ok(native.wrapped !== null, 'still on');
+  be.get = get;
+  assert.equal(await q.open(), 'open', 'and works the next time');
+});
+
+test('0.4.3 L4: the raw key q.enable() hands over is zeroed', async () => {
+  const native = fakeKeystore();
+  const { q, s } = await phone(native);
+  let handed = null;
+  const raw = s.rawKey.bind(s);
+  s.rawKey = async p => (handed = await raw(p));
+  let atCall = null;
+  const en = native.unlockEnable;
+  native.unlockEnable = async b64 => { atCall = handed.every(x => x === 0); return en(b64); };
+  assert.equal(await q.enable(PASS), 'on');
+  assert.equal(atCall, true, 'already zeroed when Android receives the key');
+  assert.ok(handed.every(x => x === 0));
+});

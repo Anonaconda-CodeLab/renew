@@ -27,9 +27,11 @@ const RenewPass = (() => {
   // { bits, level: 'weak' | 'fair' | 'strong' }
   function strength(p) {
     const s = String(p || '').normalize('NFC');
-    const words = s.trim().toLowerCase().split(/[\s\-_.]+/).filter(Boolean);
+    // (0.4.3, CodeRabbit S9) the list's own hyphenated words (t-shirt, yo-yo…) stay whole
+    const words = s.trim().toLowerCase().split(/[\s_.]+/).flatMap(t => SET.has(t) ? [t] : t.split('-')).filter(Boolean);
     let bits;
-    if (words.length >= 2 && words.every(w => SET.has(w))) bits = words.length * Math.log2(7776);
+    // (0.4.3, CodeRabbit S8) a word used again adds nothing: "zoom zoom zoom zoom zoom" is one word
+    if (words.length >= 2 && words.every(w => SET.has(w))) bits = new Set(words).size * Math.log2(7776);
     else {
       let pool = 0;
       if (/[a-z]/.test(s)) pool += 26;

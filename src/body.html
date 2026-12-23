@@ -46,6 +46,7 @@
     <details class="card more" id="forgot">
       <summary>Forgotten your passphrase?</summary>
       <p class="dev-meta" style="margin:0">Nothing can open your cards without it: not {{APP_NAME}}, not the studio, no one. If you can't remember it, you can delete everything on this phone and start again (a backup made while you knew it needs that passphrase too).</p>
+      <p class="dev-meta native-on" id="forgotQuick" style="margin:0" hidden>If fingerprint unlock is on, you can still open {{APP_NAME}} with it and see your cards, but you can't change the passphrase or make a backup that opens without the old one.</p>
       <div class="acts-row"><button class="btn danger small" id="btnWipe" type="button">Delete everything and start again</button></div>
     </details>
   </section>
@@ -133,7 +134,7 @@
           <span class="lbl">Reminders before it expires</span>
           <ul class="chips" id="fReminders"></ul>
           <div class="date-row"><input id="fRemN" type="number" class="text-in num" min="1" max="730" value="3" aria-label="How many"><select id="fRemUnit" aria-label="Days or months"><option value="days">days</option><option value="months">months</option></select><button type="button" class="btn small" id="btnRemAdd">Add</button><button type="button" class="btn small" id="btnRemReset">Default</button></div>
-          <small>The reminders themselves come in a later test build.</small>
+          <small class="native-on">Each reminder comes as one notification at the time set in Settings → Reminders.</small>
         </div>
         <label class="field"><span>Number <i>optional</i></span><input id="fNumber" class="text-in mono" maxlength="60" autocomplete="off" spellcheck="false" translate="no"></label>
         <label class="field"><span>Note <i>optional</i></span><textarea id="fNote" class="text-in" maxlength="2000" rows="3" translate="no" placeholder="Where it's kept, what the renewal needs…"></textarea></label>
@@ -235,7 +236,7 @@
     <div class="card">
       <h2 style="margin:0;font-size:17px">Backup</h2>
       <p class="dev-meta" style="margin:0">A backup file holds everything: your cards, their photos, numbers and notes, and these settings. Keep it somewhere safe. On a new phone, install {{APP_NAME}} and choose "Restore from a backup".</p>
-      <p class="warn-note" id="backupPlain">Not encrypted yet: anyone who has the file can see your numbers, notes and photos. A passphrase that encrypts backups comes in a later test build.</p>
+      <p class="warn-note" id="backupPlain">Not encrypted: anyone who has the file can see your numbers, notes and photos. To encrypt backups, set a passphrase (Settings → Passphrase).</p>
       <p class="dev-meta" id="lastBackup" style="margin:0" hidden></p>
       <div class="acts-row"><button class="btn" id="btnBackup">Save a backup</button><button class="btn" id="btnRestore">Restore from a backup</button><input type="file" id="fileRestore" hidden></div>
     </div>

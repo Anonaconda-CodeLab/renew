@@ -5,7 +5,7 @@ the printed specimens (passport, visa, the insurance photo whose page outline is
 cards in, placing the corners by hand, Renewed, deleting, the Back button, reloading the page. Checks that nothing
 tries to reach the network and that the page logs no errors. Saves screenshots in /tmp/renew-screens for looking at.
 Needs Playwright and Chrome; run after `node build.mjs`:   python3 tools/check-screens.py"""
-import http.server, os, socketserver, threading, sys, datetime
+import http.server, os, socketserver, threading, sys, datetime, calendar
 from playwright.sync_api import sync_playwright
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -174,7 +174,10 @@ with sync_playwright() as pw:
     check(page.text_content('#dCount') == 'Expires in 20 days', 'renewal: "Expires in 20 days"')
     page.click('#btnRenewed'); page.wait_for_selector('#scrRenew:not([hidden])')
     nxt = page.input_value('#rExpires')
-    check(nxt == (datetime.date.today() + datetime.timedelta(days=20)).replace(year=datetime.date.today().year + 1).isoformat() or nxt[:4] > soon[:4], f'renewed: the next year suggested ({nxt})')
+    # (0.4.3, CodeRabbit L5) the full date a year after the expiry, the day clamped to the month (29 Feb -> 28 Feb)
+    sd = datetime.date.fromisoformat(soon)
+    want = datetime.date(sd.year + 1, sd.month, min(sd.day, calendar.monthrange(sd.year + 1, sd.month)[1])).isoformat()
+    check(nxt == want, f'renewed: a year after the expiry suggested ({nxt}, expected {want})')
     page.click('#btnRenewSave'); page.wait_for_selector('#scrCard:not([hidden])')
     check('Earlier expiry dates' in page.text_content('#dFacts'), 'renewed: the old date kept')
     page.click('#btnHome'); add('Driving licence')

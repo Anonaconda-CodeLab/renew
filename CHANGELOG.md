@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.4.3
+Fixes from CodeRabbit's review of PR #1, as agreed by operations (`claude/renew-coderabbit-triage.md`):
+- **Reminders for far-off dates (R1):** Android now gets every future reminder, however far off, and overdue reminders
+  for two years after the expiry. Until now only 800 days were handed over, so a passport expiring in four years got
+  no reminders unless Renew was opened again before the first one.
+- **"Not renewing" kept when a card is edited (D1);** it came back to life before.
+- **Locking (S1–S3):** a lock while the passphrase is changed or a backup restored is never undone; a card that was
+  still opening when Renew locked is not shown; photos shared to a locked Renew wait until it is unlocked, and Back
+  never shows the card list while locked.
+- **Fingerprint unlock (S5, S6):** every restore removes the key check, so a fingerprint key Android hasn't deleted yet
+  can't open restored cards; a storage error is now just an error and no longer turns fingerprint unlock off.
+- **Forgotten passphrase (S7):** the unlock screen, the manual and SECURITY.md say that fingerprint unlock, if on,
+  still opens Renew (changing the passphrase or making a backup still needs the old one).
+- **Reading details (S4):** month names are kept only as part of a date, so a name such as "April May" is masked.
+- **Passphrase strength (S8, S9):** a word used again counts once ("zoom zoom zoom zoom zoom" is weak); the list's
+  hyphenated words (t-shirt, yo-yo…) count as words.
+- **Sharing (S10):** each share uses its own folder, so an app given an earlier share can't read a later one.
+- **Storage (D2, D3):** a card's record and its encrypted parts are saved in one step (all or nothing), and backups
+  leave out parts with no card; "Please wait" covers the screen while a passphrase is set, changed or removed.
+- **Backups (D4, D9, R4):** a backup with an impossible date is refused; a file too large to be a backup isn't read;
+  restoring resets the reminder time and date order to the backup's or the defaults, and ignores a time out of range.
+- **Android reminders (R2, R3):** with notifications blocked, what was due stays due and comes once they're allowed;
+  switching off just the "Reminders" channel now shows the warning in Settings.
+- **Smaller fixes:** a retried Save after a failed photo no longer makes a second card (D5); a photo still being read
+  when the form was left no longer touches the next form (D6); a repeat never suggests a past date (D7); `relock`
+  checks its round count (D8); the lower "User manual" button works (T2); kept photos turn and read again correctly
+  (T3); "31 April 2031" is no longer read as 30 April (T4); "Not renewing" in the CSV (T5); copying the passphrase
+  twice keeps the full minute (C1).
+- **Texts:** two leftover "comes in a later test build" lines replaced (T1); the manual on backups and encryption (T6),
+  where Turn is (T7), and that something else copied within the minute may be emptied too on Android 10+ (C2).
+- **Licences and checks:** the EFF word list's licence file now holds the full CC BY 3.0 US text (L1); the APK
+  permission check counts `uses-permission-sdk-23` lines (L2); tighter tests (L3, L4) and screen check (L5).
+
 ## 0.4.2
 - The ⓘ screen is now called **Settings and help** (was "About and help"; the owner's choice, 23 Dec 2026), and so is
   the ⓘ button's label for screen readers. The manual says the same.

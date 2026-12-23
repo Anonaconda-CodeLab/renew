@@ -135,8 +135,14 @@ const RenewCards = (() => {
     if (!card.repeat || !isDay(card.expires)) return null;
     const step = card.repeat.unit === 'years' ? 12 * card.repeat.every : card.repeat.every;
     const at = k => card.repeat.unit === 'days' ? addDays(card.expires, step * k) : addMonths(card.expires, step * k);
-    let next = at(1), k = 1;
-    while (day && next <= day && k < 5000) { k++; next = at(k); }
+    let k = 1;
+    // (0.4.3, CodeRabbit D7) jump straight to about the right step, then walk: never stops on a past date
+    if (day && isDay(day) && day > card.expires) {
+      const days = Math.round((parse(day) - parse(card.expires)) / 86400000);
+      k = Math.max(1, Math.floor(days / (card.repeat.unit === 'days' ? step : step * 31)));
+    }
+    let next = at(k);
+    while (day && next <= day) { k++; next = at(k); }
     return next;
   }
   // "Renewed": the new expiry date; the old one goes into the card's history
@@ -153,14 +159,16 @@ const RenewCards = (() => {
 
   // (0.2.0) what the Android app's daily check needs, with no names: the days on which reminders fall, each with the
   // cards due that day as numbers (their place in this list only; they mean nothing outside it). A card's reminder
-  // days and its expiry day itself; from 60 days back (a check missed while the phone was off is made up, one notice
-  // a card) to about two years ahead; at most 3000 days. The app sends it whenever a card changes.
+  // days and its expiry day itself, from 60 days back (a check missed while the phone was off is made up, one notice
+  // a card). (0.4.3, CodeRabbit R1) Every future reminder, however far off (it was cut at 800 days, so a passport
+  // expiring in four years got none unless Renew was opened again), and overdue reminders for two years after the
+  // expiry; at most 3000 days. The app sends it whenever a card changes and at every start.
   function schedule(cards, day) {
-    const from = addDays(day, -60), to = addDays(day, 800), by = new Map();
+    const from = addDays(day, -60), by = new Map();
     (cards || []).forEach((c, i) => {
       if (!c || c.lifelong || c.done || !isDay(c.expires)) return;
-      for (const d of reminderDays(c).concat([c.expires], afterDays(c.expires, to))) {
-        if (d < from || d > to) continue;
+      for (const d of reminderDays(c).concat([c.expires], afterDays(c.expires, addDays(c.expires, 730)))) {
+        if (d < from) continue;
         if (!by.has(d)) by.set(d, new Set());
         by.get(d).add(i);
       }

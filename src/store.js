@@ -43,6 +43,11 @@ const RenewStore = (() => {
       async keys(s) { return [...db[s].keys()]; },
       async all(s) { return [...db[s].values()]; },
       async replace(data) { for (const s of Object.keys(db)) { db[s] = new Map(data[s] || []); } },
+      // (0.4.3, CodeRabbit D2) several writes at once: all or none (a failing write, for tests, throws before any)
+      async batch(ops) {
+        if (this._failNext) { this._failNext = false; throw new Error('storage'); }
+        for (const [op, s, k, v] of ops) { if (op === 'put') db[s].set(k, v); else db[s].delete(k); }
+      },
       _db: db
     };
   }
@@ -73,6 +78,10 @@ const RenewStore = (() => {
           for (const [k, v] of data[s] || []) os.put(v, k);
         }
       }),
+      // (0.4.3, CodeRabbit D2) a card's record and its pieces in one transaction: all or none
+      batch: ops => req(['cards', 'pieces', 'meta'], 'readwrite', t => {
+        for (const [op, s, k, v] of ops) { if (op === 'put') t.objectStore(s).put(v, k); else t.objectStore(s).delete(k); }
+      }),
       // ask the browser not to clear Renew's storage when space runs low (the web version; a no-op where unsupported)
       persist: () => (navigator.storage && navigator.storage.persist ? navigator.storage.persist() : Promise.resolve(false))
     };
@@ -82,14 +91,18 @@ const RenewStore = (() => {
   async function open(backend) {
     const b = backend;
     let key = null;   // the data key while unlocked (only with a passphrase)
+    // (0.4.3, CodeRabbit S1) counts locks: an operation that started before a lock never sets the key afterwards
+    let generation = 0;
+    const setKey = (k, started) => { if (started === generation) key = k; };
     const lockRecord = () => b.get('meta', 'lock');
     const hasPassphrase = async () => !!(await lockRecord());
     const place = (id, what) => `card:${id}:${what}`;
 
-    async function writePiece(p, bytes) {
+    // a piece as it is kept: encrypted with a passphrase (Locked while locked), as it is without
+    async function sealPiece(p, bytes) {
       if (bytes.length > MAX_PIECE) throw new RangeError('That photo is too large to keep.');
-      if (await hasPassphrase()) { if (!key) throw new Locked(); await b.put('pieces', p, await C().encrypt(key, bytes, p)); }
-      else await b.put('pieces', p, bytes);
+      if (await hasPassphrase()) { if (!key) throw new Locked(); return C().encrypt(key, bytes, p); }
+      return bytes;
     }
     async function readPiece(p) {
       const v = await b.get('pieces', p);
@@ -115,40 +128,41 @@ const RenewStore = (() => {
       // keep a card from what the person entered; returns { card, problems } (nothing is kept while there are problems)
       async save(input, now) {
         const old = input && input.id ? await b.get('cards', input.id) : null;
-        const { card, problems } = K().make(Object.assign({}, input, old ? { created: old.created, photos: old.photos } : { photos: [] }), now);
+        // (0.4.3, CodeRabbit D1) "Not renewing" stays unless the change says otherwise (the form doesn't send it)
+        const keep = old ? { created: old.created, photos: old.photos } : { photos: [] };
+        if (old && input && !('done' in input)) keep.done = old.done;
+        const { card, problems } = K().make(Object.assign({}, input, keep), now);
         if (problems.length) return { card, problems };
         if (await hasPassphrase()) {
           if (!key) throw new Locked();
-          await writePiece(place(card.id, 'number'), te.encode(card.number));
-          await writePiece(place(card.id, 'note'), te.encode(card.note));
-          await b.put('cards', card.id, Object.assign(pick(card, PUBLIC), { sealed: true }));
-        } else await b.put('cards', card.id, card);
+          const num = place(card.id, 'number'), note = place(card.id, 'note');
+          await b.batch([['put', 'pieces', num, await sealPiece(num, te.encode(card.number))], ['put', 'pieces', note, await sealPiece(note, te.encode(card.note))],
+            ['put', 'cards', card.id, Object.assign(pick(card, PUBLIC), { sealed: true })]]);
+        } else await b.batch([['put', 'cards', card.id, card]]);
         return { card, problems };
       },
       async remove(id) {
-        for (const k of await b.keys('pieces')) if (k.startsWith(`card:${id}:`)) await b.del('pieces', k);
-        await b.del('cards', id);
+        const ops = (await b.keys('pieces')).filter(k => k.startsWith(`card:${id}:`)).map(k => ['del', 'pieces', k]);
+        await b.batch(ops.concat([['del', 'cards', id]]));
       },
       // photos: bytes in (already redrawn and cleaned by the page worker and Unmarked's cleaner), an id out
       async addPhoto(id, bytes) {
         const r = await b.get('cards', id), data = bytesOf(bytes);
         if (!r || !data) throw new RangeError('card');
         if (r.photos.length >= K().LIMITS.photos) throw new RangeError(`A card can have ${K().LIMITS.photos} photos at most.`);
-        const pid = randomId();
-        await writePiece(place(id, 'photo:' + pid), data);
-        await b.put('cards', id, Object.assign({}, r, { photos: r.photos.concat([pid]) }));
+        const pid = randomId(), p = place(id, 'photo:' + pid);
+        await b.batch([['put', 'pieces', p, await sealPiece(p, data)], ['put', 'cards', id, Object.assign({}, r, { photos: r.photos.concat([pid]) })]]);
         return pid;
       },
       photo: (id, pid) => readPiece(place(id, 'photo:' + pid)),
       async removePhoto(id, pid) {
         const r = await b.get('cards', id);
         if (!r) return;
-        await b.del('pieces', place(id, 'photo:' + pid));
-        await b.put('cards', id, Object.assign({}, r, { photos: r.photos.filter(p => p !== pid) }));
+        await b.batch([['del', 'pieces', place(id, 'photo:' + pid)], ['put', 'cards', id, Object.assign({}, r, { photos: r.photos.filter(p => p !== pid) })]]);
       },
 
       // ---------- the passphrase ----------
-      async unlock(passphrase) { key = await C().unlock(await lockRecord(), passphrase); },
+      async unlock(passphrase) { const g = generation; setKey(await C().unlock(await lockRecord(), passphrase), g); },
       // ---------- fingerprint / phone-PIN unlock (0.4.0; src/quick.js, RenewKeystore.java) ----------
       // The raw data key, once, from the passphrase (WrongPassphrase otherwise); also makes sure the key check exists
       // (a known value encrypted with the data key), so a raw key from the Keystore can be checked before it's used.
@@ -165,21 +179,23 @@ const RenewStore = (() => {
       // unlock with raw bytes from the Keystore: used only if they open the key check (Damaged otherwise, and
       // nothing changes); the bytes are zeroed either way
       async unlockWithRaw(raw) {
+        const g = generation;
         const check = await b.get('meta', 'keycheck');
         if (!check) { if (raw instanceof Uint8Array) raw.fill(0); throw new (C().Damaged)('key'); }
         const k = await C().keyFromRaw(raw);
         const got = await C().decrypt(k, bytesOf(check), 'keycheck');
         if (got.length !== KEYCHECK.length || got.some((x, i) => x !== KEYCHECK[i])) throw new (C().Damaged)('key');
-        key = k;
+        setKey(k, g);
       },
-      lock() { key = null; },
+      lock() { generation++; key = null; },
       // (0.3.1) everything gone, the passphrase too, in one transaction: "Forgotten your passphrase? Delete everything"
       // (0.3.0 deleted the whole database instead, which waited for Renew's own open connection and never happened)
-      async wipe() { await b.replace({ cards: [], pieces: [], meta: [] }); key = null; },
+      async wipe() { generation++; key = null; await b.replace({ cards: [], pieces: [], meta: [] }); },
       unlocked: () => !!key,
       // first passphrase: every private part is encrypted, then the lock is kept (in that order, so a passphrase is
       // never on record for data that isn't yet encrypted with it)
       async setPassphrase(passphrase, opts) {
+        const g = generation;
         if (await hasPassphrase()) throw new Error('There is already a passphrase.');
         const made = await C().create(passphrase, opts);
         const records = await b.all('cards'), pieces = [];
@@ -193,12 +209,13 @@ const RenewStore = (() => {
           cards: records.map(r => [r.id, Object.assign(pick(r, PUBLIC), { sealed: true })]),
           pieces, meta: (await Promise.all(meta.map(async k => [k, await b.get('meta', k)]))).concat([['lock', made.lock]])
         });
-        key = made.key;
+        setKey(made.key, g);
       },
       async changePassphrase(oldPassphrase, newPassphrase, opts) {
+        const g = generation;
         const lock = await C().relock(await lockRecord(), oldPassphrase, newPassphrase, opts);
         await b.put('meta', 'lock', lock);
-        key = await C().unlock(lock, newPassphrase);
+        setKey(await C().unlock(lock, newPassphrase), g);
       },
       // no passphrase any more: everything decrypted and kept as it was before, then the lock removed (all at once)
       async removePassphrase(passphrase) {
@@ -220,9 +237,11 @@ const RenewStore = (() => {
 
       // ---------- backup and restore ----------
       async backup(now) {
+        const all = await b.all('cards'), ids = new Set(all.map(c => c.id));
         const content = {
-          cards: await b.all('cards'),
-          pieces: await Promise.all((await b.keys('pieces')).map(async p => [p, C().b64(bytesOf(await b.get('pieces', p)))])),
+          cards: all,
+          // (0.4.3, CodeRabbit D2) only pieces that belong to a card that exists
+          pieces: await Promise.all((await b.keys('pieces')).filter(p => { const m = /^card:([^:]+):/.exec(p); return m && ids.has(m[1]); }).map(async p => [p, C().b64(bytesOf(await b.get('pieces', p)))])),
           settings: (await Promise.all((await b.keys('meta')).filter(k => k.startsWith('setting:')).map(async k => [k, await b.get('meta', k)])))
         };
         const made = K().today(now), lock = await lockRecord();
@@ -250,25 +269,28 @@ const RenewStore = (() => {
       },
       // replace everything on the device with a backup's contents (the passphrase is needed for a sealed backup)
       async restore(file, passphrase) {
+        const g = generation;
         const { body, content, k } = await readBackup(file, passphrase);
         const phoneLock = await lockRecord();
         if (!body.lock && phoneLock) {
           // (0.3.3, review finding 1) a plain backup on a phone with a passphrase: the phone's passphrase stays, and
           // everything restored is sealed with its data key before anything is replaced (as setPassphrase does)
           if (!key) throw new Locked();
-          const pieces = [], cards = [];
-          for (const [p, data] of content.pieces) pieces.push([p, await C().encrypt(key, data, p)]);
+          const pk = key, pieces = [], cards = [];
+          for (const [p, data] of content.pieces) pieces.push([p, await C().encrypt(pk, data, p)]);
           for (const c of content.cards) {
-            pieces.push([place(c.id, 'number'), await C().encrypt(key, te.encode(c.number || ''), place(c.id, 'number'))]);
-            pieces.push([place(c.id, 'note'), await C().encrypt(key, te.encode(c.note || ''), place(c.id, 'note'))]);
+            pieces.push([place(c.id, 'number'), await C().encrypt(pk, te.encode(c.number || ''), place(c.id, 'number'))]);
+            pieces.push([place(c.id, 'note'), await C().encrypt(pk, te.encode(c.note || ''), place(c.id, 'note'))]);
             cards.push([c.id, Object.assign(pick(c, PUBLIC), { sealed: true })]);
           }
-          const check = await b.get('meta', 'keycheck');
-          await b.replace({ cards, pieces, meta: content.settings.concat([['lock', phoneLock]], check ? [['keycheck', check]] : []) });
+          if (g !== generation) throw new Locked();   // (0.4.3, S1) locked meanwhile: nothing replaced
+          // (0.4.3, CodeRabbit S5) the key check goes with every restore, so a fingerprint key Android hasn't deleted
+          // yet can't open the restored cards; turning fingerprint unlock on again makes a new one
+          await b.replace({ cards, pieces, meta: content.settings.concat([['lock', phoneLock]]) });
           return { cards: content.cards.length, sealed: false, kept: true };
         }
         await b.replace({ cards: content.cards.map(c => [c.id, c]), pieces: content.pieces, meta: content.settings.concat(body.lock ? [['lock', body.lock]] : []) });
-        key = k || null;
+        setKey(k || null, g);
         return { cards: content.cards.length, sealed: !!body.lock };
       }
     };
@@ -297,7 +319,8 @@ const RenewStore = (() => {
     if (!content || !Array.isArray(content.cards) || !Array.isArray(content.pieces)) throw new BadBackup('damaged');
     const ids = new Set();
     const cards = content.cards.map(raw => {
-      const { card } = K().make(raw);
+      const { card, problems } = K().make(raw);
+      if (problems.length) throw new BadBackup('damaged');   // (0.4.3, CodeRabbit D4) as save() refuses such a card
       if (raw.id !== card.id || ids.has(card.id)) throw new BadBackup('damaged');
       ids.add(card.id);
       card.created = raw.created && K().isDay(raw.created) ? raw.created : card.created;
@@ -321,7 +344,9 @@ const RenewStore = (() => {
   // what a backup is, without the passphrase: whether it is sealed, when it was made, how many cards (plain ones only)
   async function describe(file) {
     try {
-      const text = td.decode(bytesOf(file));
+      const bytes = bytesOf(file);
+      if (!bytes || bytes.length > MAX_BACKUP) return null;   // (0.4.3, CodeRabbit D9) the limit before reading
+      const text = td.decode(bytes);
       if (!text.startsWith(HEADER)) return null;
       const body = JSON.parse(text.slice(HEADER.length));
       return { sealed: !!body.lock, made: typeof body.made === 'string' ? body.made : null, cards: body.lock ? null : (Array.isArray(body.cards) ? body.cards.length : null) };

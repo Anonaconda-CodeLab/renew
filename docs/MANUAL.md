@@ -34,7 +34,7 @@ shows the page with the date it found marked. **Always check it against the pape
 - If the page was found wrongly, tap **Adjust the page** and drag the corners onto the paper's corners, or use the
   whole photo.
 
-A photo added under **Photos** while the card has no date yet is read the same way. To read a photo again later, tap it on the card's form and choose **Read the date from this photo**; **Turn ↻** there turns a photo that was kept sideways.
+A photo added under **Photos** while the card has no date yet is read the same way. To read a photo again later, tap it on the card's form and choose **Read the date from this photo**. On the reading screen, **Turn ↻** turns a photo that was kept sideways.
 
 Every photo Renew keeps carries the words "RENEW · NOT A VALID COPY" in light diagonal rows, so that a copy that ever
 got out couldn't be passed off as your document. You can still read the card on screen. Photos can't be saved,
@@ -103,9 +103,9 @@ Open **Settings and help** (the ⓘ button) → **Settings** to say whether your
 
 **Backup** saves everything (cards, photos, numbers, notes, settings) in one file. To move to another phone, save a
 backup, copy the file to the new phone, install Renew there and choose **Restore from a backup**; Renew asks before it
-replaces the cards on that phone, and checks the whole file first, so a wrong or damaged file changes nothing. In this
-test build backups are **not encrypted**: anyone with the file can see your numbers, notes and photos, so keep it
-somewhere private.
+replaces the cards on that phone, and checks the whole file first, so a wrong or damaged file changes nothing. With a
+passphrase, backups are **encrypted** with it and nothing in them can be read without it. Without a passphrase they
+are **not encrypted**: anyone with the file can see your numbers, notes and photos, so keep it somewhere private.
 
 **Export the dates** saves a spreadsheet file (CSV) with one row per card: its name, whose it is, kind, issue and
 expiry dates, days left, status, how often it repeats and its reminder days. It never holds document numbers, notes or
@@ -125,14 +125,17 @@ it only copies when you tap it. What it does and doesn't do:
 - While the passphrase is on the clipboard, the app you're using and your keyboard can read it; other apps can't.
   Android 12 and later show a notice when an app reads the clipboard.
 - Renew marks it as sensitive, so Android 13 and later don't show it in the "copied" preview.
-- Renew empties the clipboard after a minute, unless you've copied something else in the meantime.
+- Renew empties the clipboard after a minute, unless you've copied something else in the meantime. On Android 10
+  and later Renew can't always tell, so something else you copy within that minute may be emptied too: paste the
+  passphrase into your password manager first.
 - Some keyboards keep their own clipboard history, and Renew can't empty that. If yours does, delete the passphrase
   there once it's in your password manager.
 
 Writing the passphrase on paper and keeping it somewhere safe is the safest of all. Write the passphrase down and keep it
 somewhere safe: **if you forget it, nothing can bring your numbers, notes and photos back**, not Renew, not the studio,
 no one. Backups made with a passphrase need the same passphrase to restore. If you've forgotten it, the unlock screen
-can only delete everything so you can start again.
+can only delete everything so you can start again. If fingerprint unlock is on, you can still open Renew with it and
+see your cards, but you can't change the passphrase or make a backup that opens without the old one.
 
 ### Unlocking with your fingerprint or phone PIN (Android)
 

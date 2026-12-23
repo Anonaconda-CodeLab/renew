@@ -80,8 +80,8 @@
       "sha256": "e94707080ab2781d5ba4ceac999f31db2539d2477783287969c52580b9fa84b0"
     },
     "src/vendor/LICENSE-eff-wordlist.txt": {
-      "from": "Renew's own notice for EFF's Long Wordlist (attribution and the licence's address, as CC BY asks)",
-      "sha256": "0e5cf4bd54b1cd392b1db11467a18f393494bd3bbb0161f7d4ecf7041e606b65"
+      "from": "Renew's own notice for EFF's Long Wordlist (attribution and the licence's address), with the full CC BY 3.0 US text from SPDX (npm spdx-license-list 6.12.0, licenses/CC-BY-3.0-US.json) since 0.4.3",
+      "sha256": "a744714be03b77e921e8076469438ee7b84ab8546032fbda37866fc287297394"
     }
   },
   "copies": {

@@ -14,11 +14,14 @@ test('labels and month names stay; letters, Thai letters and digits are masked',
   assert.equal(R.mask('วันสิ้นอายุ ๑๒ มีนาคม ๒๕๗๐'), 'กกสิ้นอายุ 99 มีนาคม 9999', 'the label as Renew matches it');
   assert.equal(R.mask('ชื่อ สมชาย'), 'กก กกกก', 'Thai vowels and tone marks dropped, letters masked');
   assert.equal(R.mask('P<THAJAIDEE<<SOMCHAI<<<<<'), 'A<AAAAAAAAA<<AAAAAAA<<<<<');
+  // (0.4.3, CodeRabbit S4) month names only as part of a date
+  assert.equal(R.mask('Name April May'), 'Aaaa Aaaaa Aaa');
+  assert.equal(R.mask('Valid until May 2031'), 'Valid until May 9999');
 });
 
 test('the summary holds nothing personal and says what was read', () => {
-  const secrets = ['Somchai', 'JAIDEE', 'AA1234567', '120380', '1980', '2570', '2027', '12 March'];
-  const out = { words: words(['Name Somchai JAIDEE', 'Date of Birth 12 March 1980', 'Date of Expiry 12 March 2027',
+  const secrets = ['Somchai', 'JAIDEE', 'AA1234567', '120380', '1980', '2570', '๒๕๗๐', '2027', '12 March'];
+  const out = { words: words(['Name Somchai JAIDEE', 'Date of Birth 12 March 1980', 'Date of Expiry 12 March 2027', 'วันสิ้นอายุ ๑๒ มีนาคม ๒๕๗๐',
     'P<THAJAIDEE<<SOMCHAI<<<<<<<<<<<<<<<<<<<<<<<', 'AA12345670THA8003128M2703121<<<<<<<<<<<<<<00']).words };
   const vm2 = globalThis.RenewDates;
   const result = vm2.find(out, { today: '2026-12-21' });
@@ -28,6 +31,9 @@ test('the summary holds nothing personal and says what was read', () => {
   assert.match(s, /Photo 4000×3000; page edge found; page read at 3000×2100, straightened 0\.4°/);
   assert.match(s, /Date of Expiry 99 March 9999 {2}\[dates: future\]/);
   assert.match(s, /Date of Birth 99 March 9999 {2}\[dates: over 15 years ago\]/);
-  assert.match(s, /\[machine-readable\? 44 chars, \d+ <; checks: (both pass|expiry only|none pass)\]/);
-  assert.match(s, /Result: expiry from (mrz|label), future/);
+  // (0.4.3, CodeRabbit L3) the exact results for this input
+  assert.match(s, /กกสิ้นอายุ 99 มีนาคม 9999 {2}\[dates: future\]/);
+  assert.match(s, /\[machine-readable\? 44 chars, 14 <; checks: expiry only\]/);
+  assert.match(s, /\[machine-readable\? 43 chars, 26 <; checks: none pass\]/);
+  assert.match(s, /Result: expiry from mrz, future; 1 reading\(s\); doubts: mrz-check; passport; matches the printed date/);
 });

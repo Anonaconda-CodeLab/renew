@@ -16,7 +16,7 @@ test('the word list is EFF\'s, 7,776 different words', () => {
 test('a suggestion is five random list words, picked without bias', () => {
   const s = P.suggest(5, b => webcrypto.getRandomValues(b));
   assert.equal(s.split(' ').length, 5);
-  assert.equal(P.strength(s).level, 'strong'); assert.equal(P.strength(s).bits, 65);
+  assert.equal(P.strength(s).bits, Math.round(new Set(s.split(' ')).size * Math.log2(7776)), 'words used twice count once');
   // a fixed source of numbers: the same words; numbers at or over the unbiased limit are thrown away
   let calls = 0;
   const fixed = b => { b[0] = calls++ === 0 ? 0xFFFFFFFF : 7775; };
@@ -32,4 +32,10 @@ test('the strength estimate is cautious', () => {
   assert.equal(P.strength('abacus zoom ablaze').level, 'fair');
   assert.equal(P.strength('Correct-Horse-Battery-Staple-9').level, 'strong');
   assert.equal(P.strength('').bits, 0);
+  // (0.4.3, CodeRabbit S8, S9) repeated words; the list's hyphenated words
+  assert.equal(P.strength('zoom zoom zoom zoom zoom').level, 'weak');
+  assert.equal(P.strength('abacus zoom ablaze abacus zoom').level, 'fair');
+  assert.equal(P.strength('t-shirt zoom').level, 'weak');
+  assert.equal(P.strength('t-shirt yo-yo felt-tip drop-down zoom').bits, 65);
+  assert.equal(P.strength('abacus-zoom').level, 'weak');
 });

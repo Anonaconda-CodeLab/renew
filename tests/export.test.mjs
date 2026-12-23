@@ -34,3 +34,10 @@ test('text a spreadsheet would run as a formula is made harmless; quotes and lin
   assert.equal(E.q('a\nb'), '"a\nb"');
   assert.equal(E.fileName(TODAY), 'renew-dates-2026-12-22.csv');
 });
+
+test('0.4.3 (CodeRabbit T5): a "Not renewing" card says so in the CSV', () => {
+  const E = globalThis.RenewExport, K = globalThis.RenewCards;
+  const c = K.make({ name: 'Old visa', kind: 'document', type: 'visa', expires: '2027-01-10', done: true }, new Date('2026-12-01T00:00:00Z')).card;
+  const row = E.csv([c], '2026-12-23').split(/\r?\n/)[1];
+  assert.match(row, /,Not renewing,/);
+});

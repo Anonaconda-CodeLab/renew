@@ -20,7 +20,9 @@ const RenewReport = (() => {
   function mask(line) {
     const keep = [];
     for (const l of D().labelsIn(line)) keep.push([l.start, l.end]);
-    for (const m of line.matchAll(/[A-Za-zÀ-ÿ\u0E00-\u0E7F]+/g)) if (MONTH_WORDS.has(m[0].toLowerCase().replace(/\.$/, ''))) keep.push([m.index, m.index + m[0].length]);
+    // (0.4.3, CodeRabbit S4) a month name only next to a number (part of a date): "April May" in a name is masked
+    const nextToNumber = (a, b) => /[0-9\u0E50-\u0E59][\s.,\-\/]*$/.test(line.slice(0, a)) || /^[\s.,\-\/]*[0-9\u0E50-\u0E59]/.test(line.slice(b));
+    for (const m of line.matchAll(/[A-Za-zÀ-ÿ\u0E00-\u0E7F]+/g)) if (MONTH_WORDS.has(m[0].toLowerCase().replace(/\.$/, '')) && nextToNumber(m.index, m.index + m[0].length)) keep.push([m.index, m.index + m[0].length]);
     keep.sort((a, b) => a[0] - b[0]);
     let out = '', at = 0;
     for (const [a, b] of keep) { if (a < at) continue; out += shape(line.slice(at, a)) + line.slice(a, b); at = b; }

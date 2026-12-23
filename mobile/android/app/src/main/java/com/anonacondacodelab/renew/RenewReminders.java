@@ -102,20 +102,29 @@ final class RenewReminders {
         } catch (Exception e) {
             return 0;   // a schedule that can't be read is ignored; the page sends a new one when it next opens
         }
+        // (0.4.3, CodeRabbit R2) a day counts as done only if its notification could be shown: with notifications
+        // blocked, what was due stays due and comes once they are allowed again
+        if (!due.isEmpty() && !notify(c, due.size())) return 0;
         p.edit().putString("last", today).apply();
-        if (!due.isEmpty()) notify(c, due.size());
         return due.size();
     }
 
     static boolean allowed(Context c) {
         if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false;
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
-        return nm != null && (Build.VERSION.SDK_INT < 24 || nm.areNotificationsEnabled());
+        if (nm == null || (Build.VERSION.SDK_INT >= 24 && !nm.areNotificationsEnabled())) return false;
+        // (0.4.3, CodeRabbit R3) the "Reminders" channel switched off on its own counts as not allowed (a channel that
+        // doesn't exist yet is made when the first reminder is shown)
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel ch = nm.getNotificationChannel(CHANNEL);
+            if (ch != null && ch.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
+        }
+        return true;
     }
 
     /** "Renew: 1 reminder", "Open Renew to see what's due." No names anywhere, so the same on the lock screen. */
-    static void notify(Context c, int n) {
-        if (!allowed(c)) return;
+    static boolean notify(Context c, int n) {
+        if (!allowed(c)) return false;
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
             NotificationChannel ch = new NotificationChannel(CHANNEL, c.getString(R.string.reminders_channel), NotificationManager.IMPORTANCE_DEFAULT);
@@ -133,5 +142,6 @@ final class RenewReminders {
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setCategory(Notification.CATEGORY_REMINDER);
         nm.notify(NOTE_ID, b.build());
+        return true;
     }
 }
