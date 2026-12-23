@@ -5,13 +5,12 @@ Passport, visa or permit, driving licence, ID card, insurance, car tax, card and
 with its dates, a note and optional photos, and the phone reminds you well ahead. Take a photo and Renew reads the
 expiry date for you, on the device. No account, no server, no upload, no internet permission.
 
-**Web app: [renew.anonacondacodelab.com](https://renew.anonacondacodelab.com)** (not launched yet). See
-`docs/MANUAL.md` for how it works.
-
-> **Being built.** This repository is private while Renew is made and tested. Version 0.0.x is the frame of the app only.
+**Android app** (Android 7 and later): **[download the latest release](https://github.com/Anonaconda-CodeLab/renew/releases/latest)**.
+Renew is Android-only: its reminders need the phone, and a browser may clear what a web page keeps. It isn't on Google
+Play. See `docs/MANUAL.md` for how it works.
 
 ## How it works
-The whole web app is one file, `dist/index.html`, built by `node build.mjs` from `src/`. Its Content Security Policy
+Inside the Android app, Renew is one web page, `dist/index.html`, built by `node build.mjs` from `src/`. Its Content Security Policy
 blocks every connection (`connect-src 'none'`); workers start only from code inside the page, and WebAssembly only for
 the text-recognition engine. The typefaces, the engine and its language files are embedded.
 
@@ -53,11 +52,6 @@ npm test           # builds, then runs the tests (Node 20.12 or later; no packag
 Every change to `main` builds the Android app, signs it with the studio's key (each signing approved by the owner in
 the protected `signing` environment) and publishes it as the `android-test` pre-release. Official releases are made by
 running the Android workflow by hand on `main` with "release" ticked.
-
-## Hosting
-Cloudflare Pages, from this repository: build command `node build.mjs`, output `dist`, variable `NODE_VERSION=22`.
-`dist/_headers` adds the HTTP headers (a second block on connections, no framing, `*.pages.dev` kept out of search
-engines).
 
 ## Licence
 GPL-3.0-or-later. © 2026 Anonaconda Code Lab. The code is written with Claude (every commit says so); the owner
