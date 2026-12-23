@@ -98,7 +98,7 @@ the card again to update it. Most calendars other than Proton keep their events 
 
 ## Settings
 
-Open **About, help and settings** (the ⓘ button) → **Settings** to say whether your papers write dates day first
+Open **Settings and help** (the ⓘ button) → **Settings** to say whether your papers write dates day first
 (31/12/2027) or month first (12/31/2027). Renew uses this when reading photos and to show dates.
 
 **Backup** saves everything (cards, photos, numbers, notes, settings) in one file. To move to another phone, save a

@@ -90,6 +90,10 @@ test('Android: no internet; only the reminders\' two permissions; nothing export
   assert.equal(c.appId, 'com.anonacondacodelab.renew');
   assert.equal(c.android.webContentsDebuggingEnabled, false);
   assert.equal(c.android.allowMixedContent, false);
+  // (0.4.2, fingerprint review finding A) Capacitor never logs plugin calls and answers (the data key, a copied
+  // passphrase), whatever the build type; nothing overrides it for Android
+  assert.equal(c.loggingBehavior, 'none');
+  assert.ok(!('loggingBehavior' in c.android), 'no Android override');
 });
 
 test('Android: writeChunk writes only to the place the save screen returned; shared files must come from other apps', () => {
@@ -199,4 +203,13 @@ test('fingerprint unlock (0.4.0): the Keystore key as agreed with operations; no
   const n = r('src/native.js');
   for (const m of ['unlockStatus', 'unlockEnable', 'unlockOpen', 'unlockDisable']) assert.match(n, new RegExp(`nativeCall\\('Renew', '${m}'`));
   assert.match(j, /fingerprint \/ phone-PIN unlock[\s\S]*public void unlockStatus[\s\S]*public void unlockDisable[\s\S]*public void unlockEnable[\s\S]*public void unlockOpen/);
+});
+
+test('fingerprint review finding B (0.4.2): locking closes and empties the question and passphrase boxes', () => {
+  const a = r('src/app.js');
+  const close = a.slice(a.indexOf('function closeSheets()'), a.indexOf('function lockApp()'));
+  for (const x of [/\$\('askPassIn'\)\.value = ''/, /\$\('askPassShow'\)\.checked = false/, /\$\('askPassIn'\)\.type = 'password'/, /if \(passDone\) passDone\(null\)/, /if \(askDone\) askDone\(false\)/])
+    assert.match(close, x);
+  assert.match(a, /function lockApp\(\) \{\s*if \(!hasPass \|\| !store\) return;\s*closeSheets\(\);/);
+  assert.match(a, /closeSheets\(\); store\.lock\(\); lockedAway = true;/, 'the background lock too');
 });

@@ -78,6 +78,10 @@
   error texts are not passed on. **The trade-off**, said in Settings: anyone who knows the phone's PIN, or can use the
   owner's finger, can then open Renew. On Android 11 and later the prompt can't have a button of Renew's own (Android
   doesn't allow one with the PIN option), so cancelling it is the way back to the passphrase field.
+- **No logging of the bridge (0.4.2, fingerprint review finding A):** `loggingBehavior` is `none`, so Capacitor never
+  logs plugin calls or their answers (which carry the data key during fingerprint unlock, and a copied passphrase), in
+  any build. **Closing on lock (finding B):** locking closes any open question or passphrase box as cancelled and
+  empties it.
 
 ## Android app
 - **Screen marked secure** (`FLAG_SECURE`): screenshots, screen recordings and casting of Renew come out black, and

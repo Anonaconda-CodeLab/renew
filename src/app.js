@@ -823,8 +823,17 @@
     $('uShow').checked = false; $('uPass').type = 'password';
     quickOffer();
   }
+  // (0.4.2, fingerprint review finding B) an open question or passphrase box closes as cancelled, and the passphrase
+  // box is emptied and hidden again, so nothing typed stays on top of the lock screen and no step carries on
+  function closeSheets() {
+    $('askPassIn').value = ''; $('askPassShow').checked = false; $('askPassIn').type = 'password'; $('askPassErr').textContent = '';
+    if (passDone) passDone(null);
+    if (askDone) askDone(false);
+    $('askPass').hidden = true; $('ask').hidden = true;
+  }
   function lockApp() {
     if (!hasPass || !store) return;
+    closeSheets();
     store.lock();
     for (const u of shownUrls) URL.revokeObjectURL(u);
     shownUrls = []; shown = null;
@@ -840,7 +849,7 @@
       hiddenAt = Date.now();
       clearTimeout(bgTimer);
       bgTimer = setTimeout(() => {
-        if (hasPass && store && store.unlocked()) { store.lock(); lockedAway = true; }
+        if (hasPass && store && store.unlocked()) { closeSheets(); store.lock(); lockedAway = true; }
       }, Math.max(AWAY_MS, awayUntil - Date.now()));
       return;
     }

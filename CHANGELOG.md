@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.2
+- The ⓘ screen is now called **Settings and help** (was "About and help"; the owner's choice, 23 Dec 2026), and so is
+  the ⓘ button's label for screen readers. The manual says the same.
+- From operations' review of fingerprint unlock (`claude/renew-security-review-fingerprint.md`: no blocking issues):
+  - **Finding A:** Capacitor's logging is off in every build (`"loggingBehavior": "none"`). Test builds logged plugin
+    calls and answers to the phone's log, including the data key while fingerprint unlock was used and a copied
+    passphrase. Release builds were not affected. Uninstalling "Renew (test)" at the launch clears what's there.
+  - **Finding B:** locking closes any open question or passphrase box as cancelled, empties the passphrase field and
+    unticks "Show it", so nothing typed stays on top of the lock screen and the step it belonged to doesn't carry on.
+
 ## 0.4.1
 - Restoring a backup: the question now says which passphrase it means (the owner, 23 Dec 2026: "Your passphrase
   stays" didn't say whose). A plain backup: "This backup isn't encrypted. The passphrase you use on this phone now
