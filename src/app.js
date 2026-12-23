@@ -72,6 +72,12 @@
   }
   $('askPassForm').addEventListener('submit', e => { e.preventDefault(); if (passDone) passDone($('askPassIn').value); });
   $('askPassNo').onclick = () => passDone && passDone(null);
+  // (0.3.2) a "please wait" over the whole screen, for the slow steps of backups (the owner: a significant pause after
+  // choosing a file, with no sign); null hides it. Paints before the slow step starts.
+  async function busy(text) {
+    $('busyScreen').hidden = !text;
+    if (text) { $('busyText').textContent = text; await new Promise(r => requestAnimationFrame(() => setTimeout(r, 30))); }
+  }
   const failed = (what, e) => { console.error(e); toast(`${what}: ${e && e.message || e}`, 7000); };
 
   // ---------- screens and the Back button ----------
@@ -1020,7 +1026,9 @@
   $('btnBackup').onclick = async () => {
     try {
       if (!(await store.cards()).length) { toast('There are no cards to back up yet.'); return; }
-      const bytes = await store.backup(new Date());
+      await busy(hasPass ? 'Making the backup and encrypting it…' : 'Making the backup…');
+      let bytes;
+      try { bytes = await store.backup(new Date()); } finally { busy(null); }
       if (!(await saveBytes(`renew-backup-${today()}.renew`, bytes, 'application/octet-stream'))) return;
       await store.setSetting('lastBackup', today()); showLastBackup();
       toast(bytes.length > BACKUP_MAX_APP ? 'Saved, but it is over 60 MB: the app can\'t restore a file that large yet (the browser version can).' : (hasPass ? 'Backup saved, encrypted with your passphrase.' : 'Backup saved. Keep it somewhere safe: it isn\'t encrypted (set a passphrase to encrypt backups).'), 7000);
@@ -1030,33 +1038,38 @@
     goingAway();
     if (!NATIVE) { $('fileRestore').click(); return; }
     try {
+      // shown behind Android's file picker, so it is there the moment a file is chosen (reading it takes a while)
+      await busy('Opening the backup…');
       const got = await RenewNative.pickFiles('any');
-      if (!got.length) return;
-      if (!got[0].bytes) { toast('That file is too large for the app to open (over 60 MB).'); return; }
+      if (!got.length) { busy(null); return; }
+      if (!got[0].bytes) { busy(null); toast('That file is too large for the app to open (over 60 MB).'); return; }
       restoreFrom(got[0].bytes);
-    } catch (e) { failed('Could not open the file', e); }
+    } catch (e) { busy(null); failed('Could not open the file', e); }
   };
   $('fileRestore').onchange = async e => {
     const f = e.target.files && e.target.files[0]; e.target.value = '';
-    if (f) restoreFrom(new Uint8Array(await f.arrayBuffer()));
+    if (f) { await busy('Opening the backup…'); restoreFrom(new Uint8Array(await f.arrayBuffer())); }
   };
   async function restoreFrom(bytes) {
-    const info = RenewStore.describe(bytes);
-    const d = await info;
+    await busy('Checking the backup…');
+    const d = await RenewStore.describe(bytes);
+    busy(null);
     if (!d) { toast('That isn\'t a Renew backup.', 6000); return; }
     let pass;
     if (d.sealed) {
       for (;;) {
         pass = await askPassphrase('This backup is encrypted. Enter the passphrase it was made with.');
         if (pass == null) return;
-        try { await RenewStore.readBackup(bytes, pass); break; }
-        catch (e) { if (e && e.name === 'WrongPassphrase') { toast('That passphrase doesn\'t open this backup.'); continue; } failed('Nothing was changed. The backup could not be read', e); return; }
+        await busy('Unlocking the backup…');
+        try { await RenewStore.readBackup(bytes, pass); busy(null); break; }
+        catch (e) { busy(null); if (e && e.name === 'WrongPassphrase') { toast('That passphrase doesn\'t open this backup.'); continue; } failed('Nothing was changed. The backup could not be read', e); return; }
       }
     }
     const have = (await store.cards()).length;
     const what = d.sealed ? 'the encrypted backup' + (d.made ? ` made on ${fmt(d.made)}` : '') : `${plural(d.cards || 0, 'card')}` + (d.made ? ` from the backup made on ${fmt(d.made)}` : '');
     if (!(await ask(`Restore ${what}? ` + (have ? `This replaces the ${plural(have, 'card')} on this phone.` : ''), 'Restore'))) return;
     try {
+      await busy('Restoring your cards… Please wait.');
       const r = await store.restore(bytes, pass);
       await refreshPass();
       const saved = await store.setting('order').catch(() => null);
@@ -1064,9 +1077,10 @@
       const rt = await store.setting('remTime').catch(() => null);
       if (Number.isInteger(rt)) { remTime = rt; $('remTime').value = hhmm(rt); }
       syncReminders();
+      busy(null);
       toast(`Restored ${plural(r.cards, 'card')}.`);
       home();
-    } catch (e) { failed('Nothing was changed. The backup could not be restored', e); }
+    } catch (e) { busy(null); failed('Nothing was changed. The backup could not be restored', e); }
   }
 
   // the dates as a spreadsheet (src/export.js): Android's "save as" screen, or the browser's download

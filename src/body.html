@@ -267,5 +267,7 @@
   <!-- the passphrase of a locked backup (0.3.0) -->
   <div class="sheet-veil" id="askPass" hidden><form class="sheet" role="dialog" aria-modal="true" aria-labelledby="askPassText" id="askPassForm" novalidate><p id="askPassText"></p><input id="askPassIn" type="password" class="text-in" autocomplete="off" autocapitalize="off" spellcheck="false" translate="no" aria-label="Passphrase"><span class="err" id="askPassErr"></span><div class="acts-row"><button class="btn" id="askPassNo" type="button">Cancel</button><button class="btn primary" id="askPassYes" type="submit">Open</button></div></form></div>
   <div class="sheet-veil" id="ask" hidden><div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="askText"><p id="askText"></p><div class="acts-row"><button class="btn" id="askNo">Cancel</button><button class="btn primary" id="askYes">OK</button></div></div></div>
+  <!-- (0.3.2) "Please wait" while a backup is opened, checked, restored or made -->
+  <div class="sheet-veil busy-screen" id="busyScreen" hidden><div class="sheet" role="status" aria-live="polite"><i aria-hidden="true"></i><p><b id="busyText">Please wait…</b><small>This can take a little while. Keep {{APP_NAME}} open.</small></p></div></div>
   <div class="toast" id="toast" role="status" hidden></div>
 </main>

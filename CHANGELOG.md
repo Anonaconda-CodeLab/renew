@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2
+- A "Please wait" over the screen while a backup is opened, checked, unlocked, restored or made (the owner, 23 Dec
+  2026: a significant pause after choosing a file to restore, with no sign). On Android it is already showing behind
+  the file picker, so it is there the moment a file is chosen.
+
 ## 0.3.1
 - Setting a passphrase: **Copy**, for pasting it into a password manager (Android's password fields offer no Copy; the
   owner, 23 Dec 2026). The copy is marked sensitive (no preview on Android 13 and later) and the clipboard is emptied
