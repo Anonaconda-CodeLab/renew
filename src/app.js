@@ -825,12 +825,35 @@
     shownUrls = []; shown = null;
     showUnlock();
   }
+  // (0.3.3, security review finding 3) locking doesn't wait for Renew to come back: the data key is dropped a minute
+  // after Renew goes to the background (or when the camera, picker or settings time runs out), and on the screen
+  // after 5 minutes without a touch. The check on coming back stays, since Android can delay background timers.
+  const IDLE_MS = 5 * 60000;
+  let bgTimer = 0, idleTimer = 0, lockedAway = false;
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (document.hidden) {
+      hiddenAt = Date.now();
+      clearTimeout(bgTimer);
+      bgTimer = setTimeout(() => {
+        if (hasPass && store && store.unlocked()) { store.lock(); lockedAway = true; }
+      }, Math.max(AWAY_MS, awayUntil - Date.now()));
+      return;
+    }
+    clearTimeout(bgTimer);
     const purpose = Date.now() < awayUntil;
     awayUntil = 0;
-    if (!purpose && hasPass && store && store.unlocked() && Date.now() - hiddenAt > AWAY_MS) lockApp();
+    if (lockedAway || (!purpose && hasPass && store && store.unlocked() && Date.now() - hiddenAt > AWAY_MS)) { lockedAway = false; lockApp(); }
+    else idleSoon();
   });
+  function idleSoon() {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      if (!hasPass || !store || !store.unlocked() || document.hidden) return;
+      if (!$('busyScreen').hidden) { idleSoon(); return; }   // never in the middle of a restore or a backup
+      lockApp();
+    }, IDLE_MS);
+  }
+  for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchmove', 'input']) document.addEventListener(ev, idleSoon, { capture: true, passive: true });
   $('uShow').onchange = () => { $('uPass').type = $('uShow').checked ? 'text' : 'password'; };
   $('unlockForm').addEventListener('submit', async e => {
     e.preventDefault();
@@ -841,7 +864,7 @@
       const t0 = performance.now();
       await store.unlock(p);
       unlockMs = Math.round(performance.now() - t0);
-      $('uPass').value = '';
+      $('uPass').value = ''; idleSoon();
       home();
     } catch (err) {
       $('eUnlock').textContent = err && err.name === 'WrongPassphrase' ? 'That passphrase isn\'t right.' : (err && err.message) || String(err);
@@ -871,6 +894,9 @@
     for (const id of ['pNewRow', 'pAgainRow', 'pWarn', 'pSavedRow']) $(id).hidden = mode === 'remove';
     for (const id of ['pOld', 'pNew', 'pAgain']) $(id).value = '';
     $('pSaved').checked = false; $('pShow').checked = false; showPassText(); $('ePass').textContent = ''; $('pStrength').textContent = '';
+    // (0.3.3, review finding 2) what was kept before the passphrase may leave traces in Renew's private storage
+    $('pTraces').hidden = true;
+    if (mode === 'set') store.cards().then(cs => { $('pTraces').hidden = !cs.length; }).catch(() => {});
     go('scrPass');
     (mode === 'set' ? $('pNew') : $('pOld')).focus();
   }
@@ -1067,7 +1093,15 @@
     }
     const have = (await store.cards()).length;
     const what = d.sealed ? 'the encrypted backup' + (d.made ? ` made on ${fmt(d.made)}` : '') : `${plural(d.cards || 0, 'card')}` + (d.made ? ` from the backup made on ${fmt(d.made)}` : '');
-    if (!(await ask(`Restore ${what}? ` + (have ? `This replaces the ${plural(have, 'card')} on this phone.` : ''), 'Restore'))) return;
+    // (0.3.3, security review finding 1) what it does to the passphrase is said before anything happens
+    const effect = await store.restoreEffect(bytes);
+    const passLine = {
+      keep: ' Your passphrase stays: the restored cards are encrypted with it.',
+      replace: ' Your passphrase becomes the one this backup was made with: from now on Renew opens with that one.',
+      take: ' Renew will then be protected by the passphrase this backup was made with.',
+      none: ''
+    }[effect] || '';
+    if (!(await ask(`Restore ${what}? ` + (have ? `This replaces the ${plural(have, 'card')} on this phone.` : '') + passLine, 'Restore'))) return;
     try {
       await busy('Restoring your cards… Please wait.');
       const r = await store.restore(bytes, pass);

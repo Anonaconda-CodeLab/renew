@@ -62,6 +62,7 @@
       </div>
       <label class="field" id="pAgainRow">The new passphrase again<input id="pAgain" type="password" class="text-in" autocomplete="off" autocapitalize="off" spellcheck="false" translate="no"></label>
       <label class="check"><input type="checkbox" id="pShow"><span>Show them</span></label>
+      <p class="warn-note" id="pTraces" hidden>Photos and numbers added before now were stored unencrypted, and Android may keep traces of them in {{APP_NAME}}'s private storage for a while. For the strongest protection, set a passphrase before adding photos.</p>
       <p class="warn-note" id="pWarn">If you forget it, nothing can bring your numbers, notes and photos back: not {{APP_NAME}}, not the studio, no one. Write it down and keep it somewhere safe.</p>
       <label class="check" id="pSavedRow"><input type="checkbox" id="pSaved"><span>I've written it down or saved it somewhere safe</span></label>
       <span class="err" id="ePass"></span>
@@ -99,8 +100,8 @@
           <option value="passport">Passport</option><option value="visa">Visa</option><option value="id">ID card</option>
           <option value="licence">Driving licence</option><option value="permit">Work permit</option><option value="report90">90-day report</option><option value="">Other</option></select></label>
       </div>
-      <label class="field">Name<input id="fName" class="text-in" maxlength="80" autocomplete="off" required>
-        <small>A short name such as "Passport" or "Car insurance". Names can always be read on this device, so don't put numbers in them.</small><span class="err" id="eName"></span></label>
+      <label class="field">Name<input id="fName" class="text-in" maxlength="80" autocomplete="off" required placeholder="e.g. My passport">
+        <small>A short name, e.g. "My passport" or "Car insurance". Names stay readable on this phone even with a passphrase, and go into exports, so put the number in Number (under More), where it's protected.</small><span class="err" id="eName"></span></label>
       <label class="field"><span>Whose is it? <i>optional</i></span><input id="fPerson" class="text-in" maxlength="60" autocomplete="off" placeholder="Me"></label>
       <div class="field">
         <label for="fExpires" id="fExpiresLbl">Expires</label>

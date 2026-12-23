@@ -209,9 +209,33 @@ const RenewStore = (() => {
         } else body = Object.assign({ v: 1, made }, content);
         return te.encode(HEADER + JSON.stringify(body));
       },
+      // what restoring a backup does to the phone's passphrase (0.3.3, security review finding 1), for the question
+      // asked first: 'keep' (a plain backup on a phone with a passphrase: the restored cards are sealed with it),
+      // 'replace' (an encrypted backup on a phone with a passphrase: the backup's passphrase takes its place), 'take'
+      // (an encrypted backup on a phone without one: the backup's passphrase comes with it), or 'none'
+      async restoreEffect(file) {
+        const d = await describe(file), mine = await hasPassphrase();
+        if (!d) return null;
+        return d.sealed ? (mine ? 'replace' : 'take') : (mine ? 'keep' : 'none');
+      },
       // replace everything on the device with a backup's contents (the passphrase is needed for a sealed backup)
       async restore(file, passphrase) {
         const { body, content, k } = await readBackup(file, passphrase);
+        const phoneLock = await lockRecord();
+        if (!body.lock && phoneLock) {
+          // (0.3.3, review finding 1) a plain backup on a phone with a passphrase: the phone's passphrase stays, and
+          // everything restored is sealed with its data key before anything is replaced (as setPassphrase does)
+          if (!key) throw new Locked();
+          const pieces = [], cards = [];
+          for (const [p, data] of content.pieces) pieces.push([p, await C().encrypt(key, data, p)]);
+          for (const c of content.cards) {
+            pieces.push([place(c.id, 'number'), await C().encrypt(key, te.encode(c.number || ''), place(c.id, 'number'))]);
+            pieces.push([place(c.id, 'note'), await C().encrypt(key, te.encode(c.note || ''), place(c.id, 'note'))]);
+            cards.push([c.id, Object.assign(pick(c, PUBLIC), { sealed: true })]);
+          }
+          await b.replace({ cards, pieces, meta: content.settings.concat([['lock', phoneLock]]) });
+          return { cards: content.cards.length, sealed: false, kept: true };
+        }
         await b.replace({ cards: content.cards.map(c => [c.id, c]), pieces: content.pieces, meta: content.settings.concat(body.lock ? [['lock', body.lock]] : []) });
         key = k || null;
         return { cards: content.cards.length, sealed: !!body.lock };

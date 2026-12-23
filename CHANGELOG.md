@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.3
+From operations' private security review of 0.3.2 (`claude/renew-security-review.md`: no blocking issues):
+- **Finding 1:** restoring a backup no longer changes the passphrase without saying so. A plain backup restored on a
+  phone with a passphrase now keeps the phone's passphrase: everything restored is encrypted with it in the same step.
+  An encrypted backup still brings its own passphrase; the question before restoring now says so ("Your passphrase
+  becomes the one this backup was made with"), or that the phone's stays, or that one comes with the backup.
+- **Finding 2:** the passphrase screen and SECURITY.md say that photos and numbers kept before a passphrase was set may
+  leave traces in Renew's private storage for a while, and that setting it first is strongest.
+- **Finding 3:** Renew no longer waits until it's opened again to lock: it drops the key a minute after going to the
+  background, and locks after 5 minutes on screen without a touch (never during a restore or backup).
+- **Finding 4:** the Name field says to put the number in Number, where it's protected (names stay readable and go
+  into exports).
+- SECURITY.md is no longer marked as a draft.
+
 ## 0.3.2
 - A "Please wait" over the screen while a backup is opened, checked, unlocked, restored or made (the owner, 23 Dec
   2026: a significant pause after choosing a file to restore, with no sign). On Android it is already showing behind

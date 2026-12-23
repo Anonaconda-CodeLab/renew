@@ -225,3 +225,56 @@ test('0.3.1: wipe removes every card, photo, setting and the passphrase, at once
   assert.equal(dump(be).length < 40, true, 'nothing stored: ' + dump(be).length);
 });
 
+test('0.3.3 (review finding 1): a plain backup restored on a phone with a passphrase keeps the passphrase', async () => {
+  // the backup: made on a phone with no passphrase
+  const a = await fresh();
+  const { card } = await a.s.save(passport, NOW);
+  await a.s.addPhoto(card.id, JPEG);
+  const plain = await a.s.backup(NOW);
+  // the phone: a passphrase set, unlocked
+  const { be, s } = await fresh();
+  await s.save({ name: 'Old card', kind: 'other' }, NOW);
+  await s.setPassphrase('phone passphrase', FAST);
+  assert.equal(await s.restoreEffect(plain), 'keep');
+  const r = await s.restore(plain);
+  assert.equal(r.kept, true); assert.equal(r.cards, 1);
+  assert.equal(await s.hasPassphrase(), true, 'the passphrase stays');
+  const cs = await s.cards();
+  assert.deepEqual(cs.map(c => c.name), ['Passport']); assert.equal(cs[0].sealed, true);
+  for (const secret of ['X0000000', 'drawer', Buffer.from(JPEG).toString('latin1')]) assert.ok(!dump(be).includes(secret), `"${secret}" is sealed`);
+  // opens with the phone's passphrase, after locking
+  s.lock();
+  await assert.rejects(s.card(card.id), { name: 'Locked' });
+  await s.unlock('phone passphrase');
+  const back = await s.card(card.id);
+  assert.equal(back.number, 'X0000000'); assert.equal(back.note, 'Kept in the drawer');
+  assert.deepEqual(Array.from(await s.photo(card.id, back.photos[0])), Array.from(JPEG));
+  // while locked, nothing is restored at all
+  s.lock();
+  await assert.rejects(s.restore(plain), { name: 'Locked' });
+});
+
+test('0.3.3 (review finding 1): an encrypted backup brings its own passphrase, replacing the phone\'s', async () => {
+  const a = await fresh();
+  const { card } = await a.s.save(passport, NOW);
+  await a.s.setPassphrase('backup passphrase', FAST);
+  const sealed = await a.s.backup(NOW);
+  // a phone with another passphrase
+  const p = await fresh();
+  await p.s.setPassphrase('phone passphrase', FAST);
+  assert.equal(await p.s.restoreEffect(sealed), 'replace');
+  await p.s.restore(sealed, 'backup passphrase');
+  p.s.lock();
+  await assert.rejects(p.s.unlock('phone passphrase'), { name: 'WrongPassphrase' });
+  await p.s.unlock('backup passphrase');
+  assert.equal((await p.s.card(card.id)).number, 'X0000000');
+  // a phone without one takes the backup's; a plain backup on a plain phone changes nothing
+  const q = await fresh();
+  assert.equal(await q.s.restoreEffect(sealed), 'take');
+  await q.s.restore(sealed, 'backup passphrase');
+  assert.equal(await q.s.hasPassphrase(), true);
+  const r = await fresh();
+  assert.equal(await r.s.restoreEffect(await (await fresh()).s.backup(NOW)), 'none');
+  assert.equal(await r.s.restoreEffect(new Uint8Array([1, 2, 3])), null);
+});
+

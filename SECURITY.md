@@ -1,8 +1,5 @@
 # Security and privacy
 
-> Draft for the test builds. The sections on stored data, the passphrase and reminders are filled in as those parts are
-> built, before the private security review.
-
 ## Design
 - **No network access.** The built page carries a Content Security Policy (`default-src 'none'; connect-src 'none'`,
   checked by the tests) that blocks every connection the page could make: fetching, loading outside scripts, images,
@@ -32,11 +29,19 @@
   the GCM specification's test cases.
 - **Without a passphrase:** photos rely on the device's own protection (Android's app sandbox and disk encryption, or
   the browser's profile). Renew says so where the passphrase is offered.
+- **Traces of what came before a passphrase (0.3.3, review finding 2):** setting a passphrase rewrites everything
+  encrypted in one transaction, but the database under Android's WebView (LevelDB) doesn't overwrite old records at
+  once: earlier unencrypted copies of photos, numbers and notes can remain in its files until it compacts them and the
+  space is reused. Only someone who can read Renew's private files (a rooted or forensically examined phone) could find
+  them. The passphrase screen says so when cards already exist, and the first start offers the passphrase before any
+  card is added.
 - **Forgotten passphrase:** the sealed parts can't be recovered by anyone, Renew included; names and dates remain.
   The unlock screen offers only "Delete everything and start again" (asked twice).
-- **Locking (0.3.0):** with a passphrase, Renew opens locked and shows nothing (not even names) until unlocked, and
-  locks itself, dropping the data key and any unsaved form, a minute after it was left; leaving for the camera, a file
-  picker, the share menu or Android's settings doesn't count, for up to 10 minutes. "Lock now" in Settings. Setting a
+- **Locking (0.3.0; timers 0.3.3, review finding 3):** with a passphrase, Renew opens locked and shows nothing (not
+  even names) until unlocked. It drops the data key a minute after going to the background (a timer; leaving for the
+  camera, a file picker, the share menu or Android's settings doesn't count, for up to 10 minutes), and after 5 minutes
+  on screen without a touch (never during a restore or backup); locking also drops any unsaved form. The check when
+  Renew comes back stays as the fallback, since Android can delay background timers. "Lock now" in Settings. Setting a
   passphrase asks for it twice, warns that nothing can recover it, requires a tick that it was written down, calls
   weak ones weak (a cautious estimate, `src/pass.js`) and asks before using one. "Suggest one" gives five words drawn
   with `crypto.getRandomValues`, without modulo bias, from EFF's Long Wordlist (7,776 words, about 64.6 bits).
@@ -46,7 +51,10 @@
   so nothing in it (not even a card's name) can be read without the passphrase. Without one it is plain, and Renew
   warns before saving it. Restoring reads, decrypts and checks the whole file (every card through the same checks as
   typed input, every piece's place and size, every sealed piece opened) before anything on the device is replaced, and
-  then replaces everything in one database transaction.
+  then replaces everything in one database transaction. **The passphrase (0.3.3, review finding 1):** a plain backup
+  restored on a phone with a passphrase keeps the phone's passphrase: everything restored is sealed with its data key
+  in the same transaction. An encrypted backup brings its own lock, replacing the phone's passphrase (or setting one on
+  a phone without). Renew says which of these will happen in the question it asks before restoring.
 
 ## Android app
 - **Screen marked secure** (`FLAG_SECURE`): screenshots, screen recordings and casting of Renew come out black, and
