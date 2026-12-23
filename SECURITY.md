@@ -17,8 +17,8 @@
   which sends page text to an online service, leaves them out.
 
 ## Stored data and the passphrase (`src/store.js`, `src/crypto.js`)
-- **Where:** the browser's own database (IndexedDB) for the web version; the same database inside the Android app's
-  private storage for the APK (Android's app backup is off). Nothing is sent anywhere.
+- **Where:** the web view's database (IndexedDB) inside the Android app's private storage (Renew is Android-only;
+  Android's app backup is off). Nothing is sent anywhere.
 - **Always readable on the device:** each card's name, person, kind, dates and reminder settings, so the timeline and
   the reminders work while Renew is locked.
 - **With a passphrase (optional):** document numbers, notes and photos are encrypted, each as its own piece, with
@@ -33,6 +33,15 @@
 - **Without a passphrase:** photos rely on the device's own protection (Android's app sandbox and disk encryption, or
   the browser's profile). Renew says so where the passphrase is offered.
 - **Forgotten passphrase:** the sealed parts can't be recovered by anyone, Renew included; names and dates remain.
+  The unlock screen offers only "Delete everything and start again" (asked twice).
+- **Locking (0.3.0):** with a passphrase, Renew opens locked and shows nothing (not even names) until unlocked, and
+  locks itself, dropping the data key and any unsaved form, a minute after it was left; leaving for the camera, a file
+  picker, the share menu or Android's settings doesn't count, for up to 10 minutes. "Lock now" in Settings. Setting a
+  passphrase asks for it twice, warns that nothing can recover it, requires a tick that it was written down, calls
+  weak ones weak (a cautious estimate, `src/pass.js`) and asks before using one. "Suggest one" gives five words drawn
+  with `crypto.getRandomValues`, without modulo bias, from EFF's Long Wordlist (7,776 words, about 64.6 bits).
+- **Reminders while locked:** the daily check uses only the schedule (days and card numbers), so it needs no unlock
+  and knows no names.
 - **Backups:** one file. With a passphrase it holds only the lock and the whole backup encrypted with the data key,
   so nothing in it (not even a card's name) can be read without the passphrase. Without one it is plain, and Renew
   warns before saving it. Restoring reads, decrypts and checks the whole file (every card through the same checks as
@@ -41,7 +50,7 @@
 
 ## Android app
 - **Screen marked secure** (`FLAG_SECURE`): screenshots, screen recordings and casting of Renew come out black, and
-  its recent-apps preview is blank. The web version can't do this (browsers offer no such setting).
+  its recent-apps preview is blank.
 - **Two permissions, both for the reminders (0.2.0):** Notifications, to show the daily reminder, and run at
   start-up, to set the daily check's alarm again after a restart. The notification shows only a count ("Renew: 1
   reminder"), never a name, and the schedule the page hands to Android (`RenewCards.schedule`) holds only days and card

@@ -17,6 +17,11 @@
   const ocrOk = FlatbedOcr.supported();
   const APP_NAME_TXT = '{{APP_NAME}}';
   let store = null, order = 'dmy', seq = 0;
+  // the lock (0.3.0; see "the passphrase and locking" below): leaving the app on purpose (camera, pickers, share,
+  // Android's settings) doesn't lock it
+  let hasPass = false, unlockMs = 0, hiddenAt = 0, awayUntil = 0;
+  const AWAY_MS = 60000;
+  const goingAway = () => { awayUntil = Date.now() + 10 * 60000; };
 
   // ---------- small helpers ----------
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -59,6 +64,14 @@
   }
   $('askYes').onclick = () => askDone && askDone(true);
   $('askNo').onclick = () => askDone && askDone(false);
+  // the passphrase of a locked backup; resolves the text, or null
+  let passDone = null;
+  function askPassphrase(text) {
+    $('askPassText').textContent = text; $('askPassIn').value = ''; $('askPassErr').textContent = ''; $('askPass').hidden = false; $('askPassIn').focus();
+    return new Promise(ok => { passDone = v => { $('askPass').hidden = true; passDone = null; ok(v); }; });
+  }
+  $('askPassForm').addEventListener('submit', e => { e.preventDefault(); if (passDone) passDone($('askPassIn').value); });
+  $('askPassNo').onclick = () => passDone && passDone(null);
   const failed = (what, e) => { console.error(e); toast(`${what}: ${e && e.message || e}`, 7000); };
 
   // ---------- screens and the Back button ----------
@@ -72,7 +85,7 @@
   }
   function go(id) { nav.push(id); paint(id); }
   function swap(id) { nav.pop(); go(id); }
-  function home() { nav.length = 0; go('scrHome'); renderHome(); }
+  function home() { if (store && lockedNow()) { showUnlock(); return; } nav.length = 0; go('scrHome'); renderHome(); }
   async function back() {
     const cur = nav[nav.length - 1];
     if (leave[cur] && !(await leave[cur]())) return;
@@ -88,15 +101,18 @@
   }
   window.renewBack = () => {   // Android Back button: back inside the app; on the home screen, let Android handle it
     if (askDone) { askDone(false); return true; }
+    if (passDone) { passDone(null); return true; }
+    if (nav[nav.length - 1] === 'scrUnlock') return false;
     if ((nav[nav.length - 1] || 'scrHome') === 'scrHome') return false;
     back();
     return true;
   };
   $('btnHome').onclick = async () => {
+    if (store && lockedNow()) return;
     if (ed && !(await closeEdit())) return;
     home();
   };
-  $('btnAbout').onclick = () => { if (nav[nav.length - 1] !== 'scrAbout') go('scrAbout'); };
+  $('btnAbout').onclick = () => { if (store && lockedNow()) return; if (nav[nav.length - 1] !== 'scrAbout') go('scrAbout'); };
   for (const [b, s] of [['btnHelp', 'scrHelp'], ['btnLicences', 'scrLicences'], ['btnSettings', 'scrSettings']]) $(b).onclick = () => go(s);
   for (const b of ['btnAboutBack', 'btnHelpBack', 'btnLicencesBack', 'btnSettingsBack', 'btnCardBack', 'btnAddBack', 'btnPhotoBack', 'btnRenewCancel']) $(b).onclick = back;
   // the list at the top jumps to a licence's text, and each text back to the list (no change to the address); as Flatbed
@@ -111,8 +127,8 @@
   });
 
   // ---------- home: the timeline ----------
-  const GROUPS = [['overdue', 'Expired'], ['soon', 'Due soon'], ['later', 'Later'], ['nodate', 'No date yet'], ['lifelong', 'Never expires']];
-  const CHIP = { overdue: 'high', soon: 'medium', later: 'ok', nodate: '', lifelong: 'ok' };
+  const GROUPS = [['overdue', 'Expired'], ['soon', 'Due soon'], ['later', 'Later'], ['nodate', 'No date yet'], ['lifelong', 'Never expires'], ['done', 'No longer needed']];
+  const CHIP = { overdue: 'high', soon: 'medium', later: 'ok', nodate: '', lifelong: 'ok', done: '' };
   async function renderHome() {
     if (!store) return;
     const all = await store.cards(), day = today(), q = $('q').value;
@@ -136,6 +152,7 @@
         if (c.person) main.lastChild.setAttribute('translate', 'no');
         const side = el('span', 'rc-side');
         if (g === 'lifelong') side.append(el('small', '', 'No expiry'));
+        else if (g === 'done') side.append(el('small', '', 'Not renewing'));
         else if (g === 'nodate') side.append(el('small', '', 'Add a date'));
         else {
           const left = K.daysLeft(c, day);
@@ -254,10 +271,12 @@
   }
   // web: the file inputs; Android: the phone's own camera app and file picker (native.js)
   const fromInput = input => { const files = Array.from(input.files || []); input.value = ''; if (files.length) addPhotos(files); };
+  for (const id of ['fileTake', 'fileChoose', 'fileRead', 'fileRestore']) $(id).addEventListener('click', goingAway);
   $('fileTake').onchange = e => fromInput(e.target);
   $('fileChoose').onchange = e => fromInput(e.target);
   const nativeFiles = list => list.map(f => f.bytes ? new Blob([f.bytes], { type: f.mime || 'image/jpeg' }) : Object.assign(new Blob([]), { tooLarge: f.size }));
   if (NATIVE) {
+    for (const b of ['btnTake', 'btnChoose']) $(b).addEventListener('click', goingAway, true);
     $('btnTake').onclick = async () => { try { addPhotos(nativeFiles(await RenewNative.takePhoto())); } catch (e) { failed('Could not take the photo', e); } };
     $('btnChoose').onclick = async () => { try { addPhotos(nativeFiles(await RenewNative.pickFiles('photos'))); } catch (e) { failed('Could not open the photos', e); } };
   }
@@ -580,6 +599,7 @@
     const added = ed.photos.filter(x => !x.pid);   // photos added in this visit; kept ones are read from the viewer
     const p = added.find(x => x.read && x.read.expiry) || added.find(x => x.read) || added.find(x => x.blob && !x.busy);
     if (p) { readPhoto(p); return; }
+    goingAway();
     if (!NATIVE) { $('fileRead').click(); return; }
     try { const got = nativeFiles(await RenewNative.takePhoto()); if (got.length) addPhotos(got, true); } catch (e) { failed('Could not take the photo', e); }
   };
@@ -666,7 +686,7 @@
     $('dName').textContent = c.name;
     $('dKind').textContent = [kindName(c), c.person].filter(Boolean).join(' · ');
     const chip = $('dChip'); chip.className = 'chip ' + CHIP[g]; chip.lastChild.textContent = GROUPS.find(x => x[0] === g)[1];
-    $('dCount').textContent = g === 'lifelong' ? 'Never expires' : g === 'nodate' ? 'No expiry date yet: use Edit to add it.' : until(left, c.expires, c.type === 'report90');
+    $('dCount').textContent = g === 'done' ? `Not renewing${c.expires ? ` (${c.expires < day ? 'expired' : 'expires'} ${fmt(c.expires)})` : ''}` : g === 'lifelong' ? 'Never expires' : g === 'nodate' ? 'No expiry date yet: use Edit to add it.' : until(left, c.expires, c.type === 'report90');
     $('dCount').className = 'countdown ' + g;
     const facts = [];
     if (c.expires) facts.push([c.type === 'report90' ? 'Due' : 'Expires', fmt(c.expires)]);
@@ -682,6 +702,8 @@
     if (c.note) priv.push(['Note', c.note, true]);
     fill($('dPrivFacts'), priv); $('dPrivate').hidden = !priv.length;
     $('btnRenewed').hidden = c.lifelong;
+    $('btnDone').hidden = g !== 'overdue';
+    $('btnUndone').hidden = g !== 'done';
     // photos
     for (const u of shownUrls) URL.revokeObjectURL(u);
     shownUrls = [];
@@ -710,6 +732,20 @@
     if (!c || !(await ask(`Delete "${c.name}" and its photos from this device? This can't be undone.`, 'Delete'))) return;
     try { await store.remove(shown); shown = null; toast('Card deleted.'); syncReminders(); home(); } catch (e) { failed('Could not delete the card', e); }
   };
+
+  // ---------- "Not renewing" (0.3.0): no more reminders; the card moves to "No longer needed" ----------
+  async function setDone(v) {
+    try {
+      const c = await store.card(shown);
+      const { problems } = await store.save(Object.assign({}, c, { done: v }));
+      if (problems.length) throw new Error(problems.join(', '));
+      syncReminders();
+      toast(v ? 'No more reminders for this card. It\'s under "No longer needed".' : 'Reminders are back on for this card.');
+      openCard(shown, true);
+    } catch (e) { failed('Could not save', e); }
+  }
+  $('btnDone').onclick = async () => { if (await ask('Not renewing this? Renew stops reminding you about it and keeps it under "No longer needed".', 'Not renewing')) setDone(true); };
+  $('btnUndone').onclick = () => setDone(false);
 
   // ---------- renewed ----------
   $('btnRenewed').onclick = async () => {
@@ -765,6 +801,126 @@
     try { await store.setSetting('order', order); } catch (e) { failed('Could not save the setting', e); }
   });
 
+  // ---------- the passphrase and locking (0.3.0, step 6; src/crypto.js, src/store.js, src/pass.js) ----------
+  // With a passphrase, numbers, notes, photos and backups are encrypted; names and dates stay readable on the device so
+  // the reminders work while Renew is locked. Renew opens locked and locks itself a minute after it was left, except
+  // while the camera, a file picker, the share menu or Android's settings are open for it (awayUntil).
+  RenewPass.init(RENEW_WORDLIST);
+  const lockedNow = () => hasPass && !store.unlocked();
+  async function refreshPass() { hasPass = !!store && await store.hasPassphrase(); }
+  function showUnlock() {
+    dropEdit(); nav.length = 0; go('scrUnlock');
+    $('uPass').value = ''; $('eUnlock').textContent = ''; $('forgot').open = false;
+  }
+  function lockApp() {
+    if (!hasPass || !store) return;
+    store.lock();
+    for (const u of shownUrls) URL.revokeObjectURL(u);
+    shownUrls = []; shown = null;
+    showUnlock();
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    const purpose = Date.now() < awayUntil;
+    awayUntil = 0;
+    if (!purpose && hasPass && store && store.unlocked() && Date.now() - hiddenAt > AWAY_MS) lockApp();
+  });
+  $('uShow').onchange = () => { $('uPass').type = $('uShow').checked ? 'text' : 'password'; };
+  $('unlockForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const p = $('uPass').value;
+    if (!p) { $('eUnlock').textContent = 'Enter your passphrase.'; return; }
+    $('btnUnlock').disabled = true; $('btnUnlock').textContent = 'Unlocking…';
+    try {
+      const t0 = performance.now();
+      await store.unlock(p);
+      unlockMs = Math.round(performance.now() - t0);
+      $('uPass').value = '';
+      home();
+    } catch (err) {
+      $('eUnlock').textContent = err && err.name === 'WrongPassphrase' ? 'That passphrase isn\'t right.' : (err && err.message) || String(err);
+    } finally { $('btnUnlock').disabled = false; $('btnUnlock').textContent = 'Unlock'; }
+  });
+  $('btnWipe').onclick = async () => {
+    if (!(await ask('Delete every card, photo and setting on this phone? This can\'t be undone.', 'Delete everything'))) return;
+    if (!(await ask('Really delete everything? Without the passphrase, nothing can be brought back.', 'Yes, delete it all'))) return;
+    try {
+      await new Promise((ok, no) => { const r = indexedDB.deleteDatabase('renew'); r.onsuccess = ok; r.onerror = () => no(r.error); r.onblocked = ok; });
+      store = await RenewStore.open(RenewStore.indexedDB('renew'));
+      await refreshPass(); syncReminders();
+      toast('Everything was deleted.'); home();
+    } catch (e) { failed('Could not delete', e); }
+  };
+
+  // set, change or remove
+  let passMode = 'set';
+  function openPass(mode) {
+    passMode = mode;
+    const T = { set: ['Set a passphrase', 'Your numbers, notes, photos and backups will be encrypted with it. Names and dates stay readable on this phone, so reminders work while Renew is locked.', 'Set passphrase'],
+      change: ['Change the passphrase', 'Enter the one you use now, then the new one.', 'Change passphrase'],
+      remove: ['Remove the passphrase', 'Your numbers, notes and photos will no longer be encrypted, and backups won\'t be either.', 'Remove passphrase'] }[mode];
+    $('passTitle').textContent = T[0]; $('passIntro').textContent = T[1]; $('btnPassSave').textContent = T[2];
+    $('pOldRow').hidden = mode === 'set';
+    for (const id of ['pNewRow', 'pAgainRow', 'pWarn', 'pSavedRow']) $(id).hidden = mode === 'remove';
+    for (const id of ['pOld', 'pNew', 'pAgain']) $(id).value = '';
+    $('pSaved').checked = false; $('pShow').checked = false; showPassText(); $('ePass').textContent = ''; $('pStrength').textContent = '';
+    go('scrPass');
+    (mode === 'set' ? $('pNew') : $('pOld')).focus();
+  }
+  function showPassText() { for (const id of ['pOld', 'pNew', 'pAgain']) $(id).type = $('pShow').checked ? 'text' : 'password'; }
+  $('pShow').onchange = showPassText;
+  function showStrength() {
+    const v = $('pNew').value;
+    if (!v) { $('pStrength').textContent = ''; return; }
+    const st = RenewPass.strength(v);
+    $('pStrength').textContent = { weak: 'Weak: easy to guess. A few random words are much stronger.', fair: 'Fair. Five random words (Suggest one) are stronger.', strong: 'Strong.' }[st.level];
+    $('pStrength').className = 'strength-' + st.level;
+  }
+  $('pNew').addEventListener('input', showStrength);
+  $('btnSuggest').onclick = () => {
+    const s = RenewPass.suggest(5);
+    $('pNew').value = s; $('pAgain').value = s; $('pShow').checked = true; showPassText(); showStrength();
+  };
+  $('btnPassCancel').onclick = back;
+  $('passForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const old = $('pOld').value, nw = $('pNew').value, again = $('pAgain').value, err = t => { $('ePass').textContent = t; };
+    if (passMode !== 'set' && !old) return err('Enter the passphrase you use now.');
+    if (passMode !== 'remove') {
+      if ([...nw.normalize('NFC')].length < 8) return err('Use at least 8 characters. Five random words are best (Suggest one).');
+      if (nw !== again) return err('The two new passphrases aren\'t the same.');
+      if (!$('pSaved').checked) return err('Write the passphrase down first, then tick the box.');
+      if (RenewPass.strength(nw).level === 'weak' && !(await ask('This passphrase is weak: someone with your phone or a backup could guess it. Use it anyway?', 'Use it anyway'))) return;
+    } else if (!(await ask('Remove the passphrase? Numbers, notes, photos and backups will no longer be encrypted.', 'Remove it'))) return;
+    const btn = $('btnPassSave'), label = btn.textContent;
+    btn.disabled = true; btn.textContent = passMode === 'remove' ? 'Decrypting…' : 'Encrypting…';
+    try {
+      if (passMode === 'set') await store.setPassphrase(nw);
+      else if (passMode === 'change') await store.changePassphrase(old, nw);
+      else await store.removePassphrase(old);
+      await refreshPass();
+      for (const id of ['pOld', 'pNew', 'pAgain']) $(id).value = '';
+      toast({ set: 'Passphrase set. Numbers, notes, photos and backups are now encrypted.', change: 'Passphrase changed.', remove: 'Passphrase removed.' }[passMode], 6000);
+      back(); showPassState();
+    } catch (x) {
+      err(x && x.name === 'WrongPassphrase' ? 'The current passphrase isn\'t right.' : (x && x.message) || String(x));
+    } finally { btn.disabled = false; btn.textContent = label; }
+  });
+  function showPassState() {
+    $('passState').textContent = hasPass
+      ? 'On: numbers, notes, photos and backups are encrypted. Renew locks itself a minute after you leave it.' + (unlockMs ? ` Unlocking took ${(unlockMs / 1000).toFixed(1)} s on this phone.` : '')
+      : 'Off: anyone who can open Renew on this phone can see everything in it. A passphrase encrypts numbers, notes, photos and backups.';
+    $('btnPassSet').hidden = hasPass;
+    for (const id of ['btnPassChange', 'btnPassRemove', 'btnLockNow']) $(id).hidden = !hasPass;
+    $('backupPlain').hidden = hasPass;
+    $('introPass').hidden = hasPass;
+  }
+  $('btnPassSet').onclick = () => openPass('set');
+  $('btnIntroPass').onclick = () => openPass('set');
+  $('btnPassChange').onclick = () => openPass('change');
+  $('btnPassRemove').onclick = () => openPass('remove');
+  $('btnLockNow').onclick = () => lockApp();
+
   // ---------- reminders (Android: RenewReminders.java) ----------
   // After every change to the cards (and at start), the schedule goes to the Android side: the days on which reminders
   // fall, with card numbers only (RenewCards.schedule). The daily check there shows "Renew: 1 reminder".
@@ -803,7 +959,7 @@
       showNotifyState();
     } catch (e) { failed('Could not ask', e); }
   };
-  $('btnPauseOff').onclick = () => { RenewNative.openPauseSettings().catch(e => failed('Could not open the settings', e)); };
+  $('btnPauseOff').onclick = () => { goingAway(); RenewNative.openPauseSettings().catch(e => failed('Could not open the settings', e)); };
   $('btnTestReminder').onclick = async () => {
     try {
       const st = await RenewNative.testReminder();
@@ -819,6 +975,7 @@
     if (!text) { toast('There is no expiry date to add.'); return; }
     const name = RenewIcs.fileName(cards, today()), bytes = new TextEncoder().encode(text);
     try {
+      goingAway();
       if (NATIVE) await RenewNative.share([{ name, bytes, mime: 'text/calendar' }]);
       else await saveBytes(name, bytes, 'text/calendar');
     } catch (e) { failed('Could not make the calendar file', e); }
@@ -832,6 +989,7 @@
   // once, so a damaged or wrong file changes nothing. The Android app reads files up to 60 MB (native.js).
   const BACKUP_MAX_APP = 60 * 1024 * 1024;
   async function saveBytes(name, bytes, mime) {   // Android's "save as" screen, or the browser's download
+    goingAway();
     if (NATIVE) return (await RenewNative.saveFile(name, bytes, mime)).saved;
     const url = URL.createObjectURL(new Blob([bytes], { type: mime })), a = el('a');
     a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
@@ -842,17 +1000,18 @@
     const d = await store.setting('lastBackup').catch(() => null);
     $('lastBackup').hidden = !K.isDay(d); if (K.isDay(d)) $('lastBackup').textContent = `Last backup saved: ${fmt(d)}.`;
   }
-  $('btnSettings').addEventListener('click', () => { showLastBackup(); showNotifyState(); });
+  $('btnSettings').addEventListener('click', () => { showLastBackup(); showNotifyState(); showPassState(); });
   $('btnBackup').onclick = async () => {
     try {
       if (!(await store.cards()).length) { toast('There are no cards to back up yet.'); return; }
       const bytes = await store.backup(new Date());
       if (!(await saveBytes(`renew-backup-${today()}.renew`, bytes, 'application/octet-stream'))) return;
       await store.setSetting('lastBackup', today()); showLastBackup();
-      toast(bytes.length > BACKUP_MAX_APP ? 'Saved, but it is over 60 MB: the app can\'t restore a file that large yet (the browser version can).' : 'Backup saved. Keep it somewhere safe: it isn\'t encrypted yet.', 7000);
+      toast(bytes.length > BACKUP_MAX_APP ? 'Saved, but it is over 60 MB: the app can\'t restore a file that large yet (the browser version can).' : (hasPass ? 'Backup saved, encrypted with your passphrase.' : 'Backup saved. Keep it somewhere safe: it isn\'t encrypted (set a passphrase to encrypt backups).'), 7000);
     } catch (e) { failed('Could not save the backup', e); }
   };
   $('btnRestore').onclick = async () => {
+    goingAway();
     if (!NATIVE) { $('fileRestore').click(); return; }
     try {
       const got = await RenewNative.pickFiles('any');
@@ -869,12 +1028,21 @@
     const info = RenewStore.describe(bytes);
     const d = await info;
     if (!d) { toast('That isn\'t a Renew backup.', 6000); return; }
-    if (d.sealed) { toast('This backup is locked with a passphrase. Restoring those comes with the passphrase, in a later test build.', 8000); return; }
+    let pass;
+    if (d.sealed) {
+      for (;;) {
+        pass = await askPassphrase('This backup is encrypted. Enter the passphrase it was made with.');
+        if (pass == null) return;
+        try { await RenewStore.readBackup(bytes, pass); break; }
+        catch (e) { if (e && e.name === 'WrongPassphrase') { toast('That passphrase doesn\'t open this backup.'); continue; } failed('Nothing was changed. The backup could not be read', e); return; }
+      }
+    }
     const have = (await store.cards()).length;
-    const what = `${plural(d.cards || 0, 'card')}` + (d.made ? ` from the backup made on ${fmt(d.made)}` : '');
+    const what = d.sealed ? 'the encrypted backup' + (d.made ? ` made on ${fmt(d.made)}` : '') : `${plural(d.cards || 0, 'card')}` + (d.made ? ` from the backup made on ${fmt(d.made)}` : '');
     if (!(await ask(`Restore ${what}? ` + (have ? `This replaces the ${plural(have, 'card')} on this phone.` : ''), 'Restore'))) return;
     try {
-      const r = await store.restore(bytes);
+      const r = await store.restore(bytes, pass);
+      await refreshPass();
       const saved = await store.setting('order').catch(() => null);
       if (saved === 'dmy' || saved === 'mdy') { order = saved; for (const x of document.querySelectorAll('input[name="order"]')) x.checked = x.value === order; }
       const rt = await store.setting('remTime').catch(() => null);
@@ -943,6 +1111,8 @@
       store = await RenewStore.open(RenewStore.memory());
       toast('This browser won\'t let Renew keep data (private window?). Cards added now are lost when the page closes.', 9000);
     }
+    await refreshPass();
+    showPassState();
     const saved = await store.setting('order').catch(() => null);
     order = saved === 'mdy' || saved === 'dmy' ? saved : /^en-US\b/i.test(navigator.language || '') ? 'mdy' : 'dmy';
     for (const r of document.querySelectorAll('input[name="order"]')) r.checked = r.value === order;

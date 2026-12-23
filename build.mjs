@@ -63,7 +63,8 @@ const LICENCES = [
   ['tesseract.js-core 6.1.2 and Tesseract', 'vendor/LICENSE-tesseract.txt', APACHE], ['Leptonica (in tesseract.js-core)', 'vendor/LICENSE-leptonica.txt', BSD2],
   ['Tesseract language data (tessdata_fast: English and Thai)', 'vendor/LICENSE-tesseract.txt', APACHE],
   ['Instrument Sans typeface', 'fonts/OFL-InstrumentSans.txt', OFL], ['IBM Plex Mono typeface', 'fonts/OFL-IBMPlexMono.txt', OFL],
-  ['IBM Plex Sans Thai typeface', 'fonts/OFL-IBMPlexSansThai.txt', OFL]
+  ['IBM Plex Sans Thai typeface', 'fonts/OFL-IBMPlexSansThai.txt', OFL],
+  ["EFF's Long Wordlist (suggested passphrases)", 'vendor/LICENSE-eff-wordlist.txt', 'Creative Commons Attribution 3.0 United States']
 ];
 // only in the Android app (web users don't get this code): shown on the Licences screen in the app only, and written
 // to licences-android.txt next to the page (which, like everything in dist/, goes into the APK)
@@ -151,7 +152,7 @@ const fonts = `@font-face{font-family:"Instrument Sans";font-style:normal;font-d
 const css = `<style>${fonts}\n${src('style.css')}</style>`;
 const noClose = (name, s) => { if (/<\/script/i.test(s)) throw new Error(name + ' contains a closing script tag'); return s; };
 const settings = `const RENEW = ${JSON.stringify({ languages: PROJECT.languages })};`;
-const appJs = noClose('app', `${settings}\n${src('scan.js')}\n${src('clean.js')}\n${src('ocr.js')}\n${src('dates.js')}\n${src('crypto.js')}\n${src('cards.js')}\n${src('store.js')}\n${src('page.js')}\n${src('report.js')}\n${src('export.js')}\n${src('ics.js')}\n${fill(src('native.js'))}\n${fill(src('app.js'))}`);
+const appJs = noClose('app', `${settings}\n${src('scan.js')}\n${src('clean.js')}\n${src('ocr.js')}\n${src('dates.js')}\n${src('crypto.js')}\n${src('cards.js')}\n${src('store.js')}\n${src('page.js')}\n${src('report.js')}\n${src('export.js')}\n${src('ics.js')}\nconst RENEW_WORDLIST = ${JSON.stringify(src('vendor/eff_large_wordlist.txt'))};\n${src('pass.js')}\n${fill(src('native.js'))}\n${fill(src('app.js'))}`);
 // the two workers (Flatbed's): their code sits in the page as plain text and is started from a blob: address (no download)
 const workJs = noClose('page worker', `${src('scan.js')}\n${src('work.js')}`);
 const ocrJs = noClose('text recognition', `${src('vendor/tesseract-core-simd-lstm.js').replace(/\n?\/\/# sourceMappingURL=\S*\s*$/, '')}\n${src('ocr-engine.js')}`);

@@ -1,6 +1,6 @@
 # Renew user manual
 
-> This manual grows with the app. Test build: the passphrase is still being built.
+> This manual grows with the app.
 
 ## What Renew is for
 
@@ -111,12 +111,31 @@ somewhere private.
 expiry dates, days left, status, how often it repeats and its reminder days. It never holds document numbers, notes or
 photos, so it's safe to keep or send.
 
+## A passphrase (optional)
+
+**Settings → Passphrase → Set a passphrase** encrypts your document numbers, notes, photos and backups. Names and dates
+stay readable on the phone so the reminders keep working, but Renew itself opens only with the passphrase, and locks
+itself a minute after you leave it (taking a photo, choosing a file or sharing doesn't count). **Lock now** locks it at
+once. Anything unsaved in a card's form is lost when Renew locks.
+
+**Suggest one** gives five random words, which is strong and easy to type. Write the passphrase down and keep it
+somewhere safe: **if you forget it, nothing can bring your numbers, notes and photos back**, not Renew, not the studio,
+no one. Backups made with a passphrase need the same passphrase to restore. If you've forgotten it, the unlock screen
+can only delete everything so you can start again.
+
+## When something has expired
+
+An expired card moves to the top of the home screen under **Expired** and keeps reminding you: 1, 3 and 7 days after
+the date, then every week, until you tap **Renewed…** or delete it. If you're letting it go on purpose (an old
+membership, a car you sold), open it and tap **Not renewing**: the reminders stop and the card moves to **No longer
+needed** at the bottom, with its history. **Needed again** undoes it.
+
 ## Privacy
 
-- **Nothing leaves your device.** Renew can't connect to the internet: the web version's security policy blocks every
-  connection, and the Android app has no internet permission. Nothing is uploaded, and there is no account.
-- Opening the web version is an ordinary website visit: the page is downloaded once, like any web page, and then works
-  on its own. What you add stays in your browser's storage on this device.
+- **Nothing leaves your device.** Renew can't connect to the internet: the app has no internet permission, and its
+  security policy blocks every connection as well. Nothing is uploaded, and there is no account.
+- Everything you add stays in Renew's own storage on your phone. Android's own app backup is switched off for Renew,
+  so use **Settings → Backup** to keep a copy.
 - **Translation:** your cards, names, numbers and notes are marked so that a browser's translate button leaves them
   alone (translate buttons send the page's text to an online service).
 

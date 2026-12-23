@@ -27,7 +27,7 @@ const RenewStore = (() => {
   const te = new TextEncoder(), td = new TextDecoder('utf-8', { fatal: true });
   class Locked extends Error { constructor() { super('Renew is locked: enter your passphrase.'); this.name = 'Locked'; } }
   class BadBackup extends Error { constructor(why) { super('This isn\'t a Renew backup Renew can read' + (why ? ` (${why})` : '') + '.'); this.name = 'BadBackup'; } }
-  const PUBLIC = ['v', 'id', 'kind', 'type', 'name', 'person', 'issued', 'expires', 'lifelong', 'repeat', 'reminders', 'created', 'updated', 'history', 'photos'];
+  const PUBLIC = ['v', 'id', 'kind', 'type', 'name', 'person', 'issued', 'expires', 'lifelong', 'done', 'repeat', 'reminders', 'created', 'updated', 'history', 'photos'];
   const pick = (o, keys) => { const r = {}; for (const k of keys) if (k in o) r[k] = o[k]; return r; };
   const randomId = () => Array.from(globalThis.crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
   const bytesOf = b => b instanceof Uint8Array ? b : b instanceof ArrayBuffer ? new Uint8Array(b) : null;
@@ -149,6 +149,7 @@ const RenewStore = (() => {
       // ---------- the passphrase ----------
       async unlock(passphrase) { key = await C().unlock(await lockRecord(), passphrase); },
       lock() { key = null; },
+      unlocked: () => !!key,
       // first passphrase: every private part is encrypted, then the lock is kept (in that order, so a passphrase is
       // never on record for data that isn't yet encrypted with it)
       async setPassphrase(passphrase, opts) {

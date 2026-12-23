@@ -124,7 +124,8 @@ test('0.2.0: the daily check\'s schedule: reminder days with card numbers only, 
     mk({ name: 'No date', kind: 'other' })
   ];
   const s = C.schedule(cards, T);
-  assert.deepEqual(s, [
+  // (0.3.0: the days after each expiry date are in it too; up to the passport's expiry here)
+  assert.deepEqual(s.filter(x => x.d <= '2027-02-10').map(x => ({ d: x.d, c: x.c.filter(i => x.d <= cards[i].expires) })).filter(x => x.c.length), [
     { d: '2026-12-12', c: [0] }, { d: '2026-12-22', c: [1] }, { d: '2027-01-10', c: [1] }, { d: '2027-01-11', c: [0, 1] },
     { d: '2027-02-09', c: [0] }, { d: '2027-02-10', c: [0] }]);
   assert.ok(!JSON.stringify(s).includes('Passport') && !JSON.stringify(s).includes('Gym'));
@@ -135,4 +136,20 @@ test('0.2.0: the daily check\'s schedule: reminder days with card numbers only, 
   assert.equal(C.dueBetween(s, T, T), 0, 'nothing twice');
   // older than 60 days and further than 800 ahead are left out
   assert.deepEqual(C.schedule([mk({ name: 'x', expires: '2030-01-01', reminders: [{ n: 1, unit: 'days' }] })], T), []);
+});
+
+test('0.3.0: an expired card keeps reminding (1, 3, 7 days after, then weekly) until renewed or "Not renewing"', () => {
+  const C = globalThis.RenewCards, T = '2026-12-23';
+  const mk = x => C.make(x, new Date('2026-12-01T00:00:00Z')).card;
+  const visa = mk({ name: 'Visa', kind: 'document', type: 'visa', expires: '2026-12-20', reminders: [{ n: 1, unit: 'days' }] });
+  const days = C.schedule([visa], T).map(x => x.d);
+  assert.deepEqual(days.slice(0, 7), ['2026-12-19', '2026-12-20', '2026-12-21', '2026-12-23', '2026-12-27', '2027-01-03', '2027-01-10']);
+  assert.equal(C.dueBetween(C.schedule([visa], T), '2026-12-22', T), 1, 'today, 3 days after');
+  // "Not renewing": no reminders, its own group at the end, kept through make
+  const gone = mk(Object.assign({}, visa, { done: true }));
+  assert.equal(gone.done, true); assert.deepEqual(C.schedule([gone], T), []); assert.equal(C.group(gone, T), 'done');
+  assert.equal(C.timeline([gone, visa], T)[0], visa);
+  // renewing it again clears "Not renewing"
+  assert.equal(C.renew(gone, '2027-12-20', T).done, false);
+  assert.equal(mk({ name: 'x', lifelong: true, done: true }).done, false, 'a lifelong card is never "not renewing"');
 });

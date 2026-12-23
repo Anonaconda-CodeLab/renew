@@ -11,6 +11,7 @@
      kind      'document' | 'insurance' | 'vehicle' | 'renewal' | 'other'
      type      for documents: 'passport' | 'visa' | 'id' | 'licence' | 'permit' | '' (other)
      issued, expires   'YYYY-MM-DD' or null; lifelong: true for papers that never expire (then expires is null)
+     done      (0.3.0) true: "Not renewing", let go on purpose; no reminders, shown under "No longer needed"
      repeat    null, or { every: 1…120, unit: 'months' | 'years' } (a subscription or a yearly tax), or
               { every: 1…366, unit: 'days' } (0.1.3: Thailand's 90-day report)
      reminders [{ n, unit: 'days' | 'months' }…] before the expiry; default 60, 30, 14, 7, 2 and 1 day, and passports
@@ -86,7 +87,7 @@ const RenewCards = (() => {
     const stamp = today(now);
     const card = {
       v: 1, id: typeof i.id === 'string' && /^[0-9a-f]{24}$/.test(i.id) ? i.id : id(), kind, type, name,
-      person: text(i.person, LIMITS.person), issued, expires, lifelong, repeat,
+      person: text(i.person, LIMITS.person), issued, expires, lifelong, repeat, done: i.done === true && !lifelong,
       reminders: lifelong ? [] : cleanReminders(i.reminders, type),
       created: isDay(i.created) ? i.created : stamp, updated: stamp,
       history: Array.isArray(i.history) ? i.history.filter(h => h && isDay(h.expires)).map(h => ({ expires: h.expires, renewed: isDay(h.renewed) ? h.renewed : null })).slice(-LIMITS.history) : [],
@@ -99,7 +100,7 @@ const RenewCards = (() => {
   // ---------- dates around a card ----------
   // the days its reminders fall on, earliest first (none without an expiry)
   function reminderDays(card) {
-    if (!card || card.lifelong || !isDay(card.expires)) return [];
+    if (!card || card.lifelong || card.done || !isDay(card.expires)) return [];
     const out = new Set();
     for (const r of card.reminders || []) out.add(r.unit === 'months' ? addMonths(card.expires, -r.n) : addDays(card.expires, -r.n));
     return [...out].sort();
@@ -115,6 +116,7 @@ const RenewCards = (() => {
   const daysLeft = (card, day) => card && isDay(card.expires) && !card.lifelong ? daysBetween(day, card.expires) : null;
   // Overdue (expired), Due soon (its earliest reminder has come, or within 60 days), Later, and cards with no date
   function group(card, day) {
+    if (card.done) return 'done';
     if (card.lifelong) return 'lifelong';
     if (!isDay(card.expires)) return 'nodate';
     if (card.expires < day) return 'overdue';
@@ -123,7 +125,7 @@ const RenewCards = (() => {
   }
   // the timeline: overdue first (longest overdue first), then due soon and later by date, then the rest by name
   function timeline(cards, day) {
-    const order = { overdue: 0, soon: 1, later: 2, nodate: 3, lifelong: 4 };
+    const order = { overdue: 0, soon: 1, later: 2, nodate: 3, lifelong: 4, done: 5 };
     return cards.slice().sort((a, b) => order[group(a, day)] - order[group(b, day)] ||
       (a.expires && b.expires ? (a.expires < b.expires ? -1 : a.expires > b.expires ? 1 : 0) : 0) ||
       a.name.localeCompare(b.name));
@@ -142,7 +144,7 @@ const RenewCards = (() => {
     if (!isDay(newExpires)) throw new RangeError('expires');
     if (card.expires && newExpires <= card.expires) throw new RangeError('The new date has to come after the old one.');
     const history = card.expires ? card.history.concat([{ expires: card.expires, renewed: day }]).slice(-LIMITS.history) : card.history;
-    return Object.assign({}, card, { expires: newExpires, issued: card.issued && day && day > card.issued ? day : card.issued, history, updated: day || card.updated });
+    return Object.assign({}, card, { done: false, expires: newExpires, issued: card.issued && day && day > card.issued ? day : card.issued, history, updated: day || card.updated });
   }
   const matches = (card, q) => {
     const s = String(q || '').trim().toLocaleLowerCase();
@@ -156,8 +158,8 @@ const RenewCards = (() => {
   function schedule(cards, day) {
     const from = addDays(day, -60), to = addDays(day, 800), by = new Map();
     (cards || []).forEach((c, i) => {
-      if (!c || c.lifelong || !isDay(c.expires)) return;
-      for (const d of reminderDays(c).concat([c.expires])) {
+      if (!c || c.lifelong || c.done || !isDay(c.expires)) return;
+      for (const d of reminderDays(c).concat([c.expires], afterDays(c.expires, to))) {
         if (d < from || d > to) continue;
         if (!by.has(d)) by.set(d, new Set());
         by.get(d).add(i);
@@ -165,11 +167,18 @@ const RenewCards = (() => {
     });
     return [...by.keys()].sort().slice(0, 3000).map(d => ({ d, c: [...by.get(d)].sort((a, b) => a - b) }));
   }
+  // (0.3.0) an expired card keeps reminding until it is renewed, deleted or marked "Not renewing": 1, 3 and 7 days
+  // after its expiry date, then every 7 days
+  function afterDays(expires, upTo) {
+    const out = [1, 3, 7].map(n => addDays(expires, n));
+    for (let n = 14; out[out.length - 1] <= upTo; n += 7) out.push(addDays(expires, n));
+    return out.filter(d => d <= upTo);
+  }
   // what the daily check tells: the cards with a reminder after `after` and up to `upTo` (the same as the Android
   // code does, kept here for the tests)
   const dueBetween = (sched, after, upTo) => new Set(sched.filter(x => x.d > after && x.d <= upTo).flatMap(x => x.c)).size;
 
   return { KINDS, TYPES, DEFAULT_DAYS, LIMITS, make, defaultReminders, reminderDays, remindersBetween, nextReminder, daysLeft,
-    group, timeline, nextByRepeat, renew, matches, today, addDays, addMonths, daysBetween, isDay, schedule, dueBetween };
+    group, timeline, nextByRepeat, renew, matches, today, addDays, addMonths, daysBetween, isDay, schedule, dueBetween, afterDays };
 })();
 if (typeof globalThis !== 'undefined') globalThis.RenewCards = RenewCards;

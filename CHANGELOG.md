@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.0
+Step 6, the passphrase; and expired cards.
+- **Passphrase (optional), Settings → Passphrase:** set, change, remove, lock now. With one, numbers, notes, photos and
+  backups are encrypted (the encryption built in 0.0.4); Renew opens locked, shows nothing until unlocked, and locks
+  itself a minute after it was left (not while the camera, a picker, the share menu or Android's settings are open for
+  it). Reminders keep working while locked. "Suggest one": five random words from EFF's Long Wordlist (CC BY 3.0 US,
+  in NOTICE and Licences). A strength line, a warning that nothing can recover a forgotten passphrase, a box to tick
+  once it is written down, and a question before a weak one is used. Settings shows how long unlocking took on the
+  phone. The unlock screen's "Forgotten your passphrase?" can only delete everything (asked twice).
+- Encrypted backups restore after asking for their passphrase.
+- **Expired cards keep reminding**: 1, 3 and 7 days after the expiry date, then weekly, until Renewed or deleted.
+- **Not renewing**, on an expired card: no more reminders; the card moves to "No longer needed" at the bottom of the
+  home screen (history kept); "Needed again" undoes it. Renewed clears it too.
+- The first-start screen offers the passphrase.
+
 ## 0.2.1
 - Fixed: a reminder falling on the day Renew's daily check was first set up never came (the first check counted that
   day as already done; the owner's test, 22 Dec 2026). It now counts from the day before.

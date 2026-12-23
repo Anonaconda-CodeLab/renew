@@ -17,10 +17,11 @@
       <p>Keep your passport, visa, licence and insurance in one private place, with their dates and photos. {{APP_NAME}} reminds you well before anything runs out.</p>
       <p class="trust"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>Nothing leaves this device. Nothing is uploaded, ever.</p>
       {{ANDROID_LINK}}
+      <p class="dev-meta" id="introPass" style="margin:0">Optional: <button class="link-btn" id="btnIntroPass" type="button">protect numbers, notes and photos with a passphrase</button>.</p>
     </div>
     <div class="card test-note" id="testNote">
       <div class="dev-name">Test build {{VERSION}}</div>
-      <p class="dev-meta" style="margin:0">For trying {{APP_NAME}} out. Reminders, the passphrase and backups come in the next test builds, and a test build's cards may have to be cleared before the release.</p>
+      <p class="dev-meta" style="margin:0">For trying {{APP_NAME}} out. A test build's cards may have to be cleared before the release.</p>
     </div>
     <button class="btn-start" id="btnAdd"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Add a document</button>
     <label class="search" id="searchRow" hidden><span class="visually-hidden">Search your cards</span>
@@ -30,6 +31,41 @@
     <p class="hint" id="noMatch" hidden>Nothing matches that search.</p>
     {{DONATE}}
     {{THANKS}}
+  </section>
+
+  <!-- UNLOCK (0.3.0) -->
+  <section id="scrUnlock" class="screen" hidden>
+    <div class="intro"><h1>{{APP_NAME}} is locked</h1><p>Enter your passphrase to open your cards. Reminders keep coming while it's locked.</p></div>
+    <form class="card form" id="unlockForm" novalidate>
+      <label class="field">Passphrase<input id="uPass" type="password" class="text-in" autocomplete="off" autocapitalize="off" spellcheck="false" translate="no"></label>
+      <label class="check"><input type="checkbox" id="uShow"><span>Show it</span></label>
+      <span class="err" id="eUnlock"></span>
+      <div class="acts-row"><button class="btn primary" id="btnUnlock" type="submit">Unlock</button></div>
+    </form>
+    <details class="card more" id="forgot">
+      <summary>Forgotten your passphrase?</summary>
+      <p class="dev-meta" style="margin:0">Nothing can open your cards without it: not {{APP_NAME}}, not the studio, no one. If you can't remember it, you can delete everything on this phone and start again (a backup made while you knew it needs that passphrase too).</p>
+      <div class="acts-row"><button class="btn danger small" id="btnWipe" type="button">Delete everything and start again</button></div>
+    </details>
+  </section>
+
+  <!-- PASSPHRASE: set, change or remove (0.3.0) -->
+  <section id="scrPass" class="screen" hidden>
+    <div class="intro"><h1 id="passTitle">Set a passphrase</h1><p id="passIntro"></p></div>
+    <form class="card form" id="passForm" novalidate>
+      <label class="field" id="pOldRow">Current passphrase<input id="pOld" type="password" class="text-in" autocomplete="off" autocapitalize="off" spellcheck="false" translate="no"></label>
+      <div class="field" id="pNewRow">
+        <label for="pNew">New passphrase</label>
+        <div class="date-row"><input id="pNew" type="password" class="text-in" autocomplete="off" autocapitalize="off" spellcheck="false" translate="no"><button class="btn small" id="btnSuggest" type="button">Suggest one</button></div>
+        <small id="pStrength" aria-live="polite"></small>
+      </div>
+      <label class="field" id="pAgainRow">The new passphrase again<input id="pAgain" type="password" class="text-in" autocomplete="off" autocapitalize="off" spellcheck="false" translate="no"></label>
+      <label class="check"><input type="checkbox" id="pShow"><span>Show them</span></label>
+      <p class="warn-note" id="pWarn">If you forget it, nothing can bring your numbers, notes and photos back: not {{APP_NAME}}, not the studio, no one. Write it down and keep it somewhere safe.</p>
+      <label class="check" id="pSavedRow"><input type="checkbox" id="pSaved"><span>I've written it down or saved it somewhere safe</span></label>
+      <span class="err" id="ePass"></span>
+      <div class="acts-row edit-acts"><button class="btn" id="btnPassCancel" type="button">Cancel</button><button class="btn primary" id="btnPassSave" type="submit">Set passphrase</button></div>
+    </form>
   </section>
 
   <!-- ADD: what kind of paper -->
@@ -141,7 +177,7 @@
     </div>
     <ul class="photos" id="dPhotos"></ul>
     <div class="card" id="dPrivate" hidden><dl class="facts" id="dPrivFacts"></dl></div>
-    <div class="acts-row"><button class="btn primary" id="btnRenewed">Renewed…</button><button class="btn" id="btnEdit">Edit</button><button class="btn" id="btnCardBack">Back</button></div>
+    <div class="acts-row"><button class="btn primary" id="btnRenewed">Renewed…</button><button class="btn" id="btnDone" hidden>Not renewing</button><button class="btn" id="btnUndone" hidden>Needed again</button><button class="btn" id="btnEdit">Edit</button><button class="btn" id="btnCardBack">Back</button></div>
     <div class="acts-row"><button class="btn small" id="btnIcs" type="button">Add to calendar</button><button class="btn danger small" id="btnDelete">Delete card</button></div>
   </section>
 
@@ -169,6 +205,11 @@
       <label class="check"><input type="radio" name="order" value="mdy"><span><b>Month first</b><small>March 4, 2027: the United States</small></span></label>
       <p class="dev-meta" style="margin:0">{{APP_NAME}} uses this when it reads dates from photos, and to show dates. When a date could be read either way, it asks.</p>
     </fieldset>
+    <div class="card">
+      <h2 style="margin:0;font-size:17px">Passphrase</h2>
+      <p class="dev-meta" style="margin:0" id="passState"></p>
+      <div class="acts-row"><button class="btn" id="btnPassSet" type="button">Set a passphrase</button><button class="btn" id="btnPassChange" type="button">Change it</button><button class="btn" id="btnPassRemove" type="button">Remove it</button><button class="btn" id="btnLockNow" type="button">Lock now</button></div>
+    </div>
     <div class="card native-on">
       <h2 style="margin:0;font-size:17px">Reminders</h2>
       <p class="dev-meta" style="margin:0">Once a day {{APP_NAME}} checks your cards and shows one notification when something is due: "{{APP_NAME}}: 1 reminder". It never shows a card's name, not even on the lock screen. If the phone was off, the reminder comes the next time it's on.</p>
@@ -201,7 +242,7 @@
   <section id="scrAbout" class="screen" hidden>
     <div class="intro"><h1>About and help</h1></div>
     <div class="links">
-      <button class="row-btn" id="btnSettings"><span>Settings<small>Reminders, how dates are written, calendar, backup and export</small></span><span class="chev">›</span></button>
+      <button class="row-btn" id="btnSettings"><span>Settings<small>Passphrase, reminders, dates, calendar, backup and export</small></span><span class="chev">›</span></button>
       <button class="row-btn" id="btnHelp"><span>User manual<small>Adding papers, reminders, privacy and backups</small></span><span class="chev">›</span></button>
       <button class="row-btn" id="btnLicences"><span>Licences<small>The components built into {{APP_NAME}} and their licences</small></span><span class="chev">›</span></button>
     </div>
@@ -222,6 +263,8 @@
   </section>
 
   <!-- a question that needs an answer (delete, discard) -->
+  <!-- the passphrase of a locked backup (0.3.0) -->
+  <div class="sheet-veil" id="askPass" hidden><form class="sheet" role="dialog" aria-modal="true" aria-labelledby="askPassText" id="askPassForm" novalidate><p id="askPassText"></p><input id="askPassIn" type="password" class="text-in" autocomplete="off" autocapitalize="off" spellcheck="false" translate="no" aria-label="Passphrase"><span class="err" id="askPassErr"></span><div class="acts-row"><button class="btn" id="askPassNo" type="button">Cancel</button><button class="btn primary" id="askPassYes" type="submit">Open</button></div></form></div>
   <div class="sheet-veil" id="ask" hidden><div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="askText"><p id="askText"></p><div class="acts-row"><button class="btn" id="askNo">Cancel</button><button class="btn primary" id="askYes">OK</button></div></div></div>
   <div class="toast" id="toast" role="status" hidden></div>
 </main>

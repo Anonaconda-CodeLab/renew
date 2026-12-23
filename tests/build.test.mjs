@@ -41,7 +41,7 @@ test('headers: a second block on connections, no framing, *.pages.dev kept out o
 });
 
 test('everything is inlined: typefaces (with Thai), shared code, the engine and English and Thai data', () => {
-  for (const g of ['FlatbedScan', 'UnmarkedClean', 'FlatbedOcr', 'RenewDates', 'RenewCrypto', 'RenewCards', 'RenewStore', 'RenewPage', 'RenewReport', 'RenewExport', 'RenewIcs', 'renewBack']) assert.ok(html.includes(g), g);
+  for (const g of ['FlatbedScan', 'UnmarkedClean', 'FlatbedOcr', 'RenewDates', 'RenewCrypto', 'RenewCards', 'RenewStore', 'RenewPage', 'RenewReport', 'RenewExport', 'RenewIcs', 'RenewPass', 'renewBack']) assert.ok(html.includes(g), g);
   for (const f of ['"Instrument Sans"', '"IBM Plex Sans Thai"', '"IBM Plex Mono"']) assert.match(html, new RegExp(`@font-face\\{font-family:${f}[^}]*src:url\\(data:font/woff2;base64,`), f);
   for (const id of ['srcWork', 'srcOcr', 'binWasm', 'binLang-eng', 'binLang-tha']) assert.ok(html.includes(`id="${id}"`), id);
   assert.ok(!html.includes('binLang-fra'), 'only English and Thai');

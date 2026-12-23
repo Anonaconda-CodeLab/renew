@@ -1,6 +1,6 @@
 {
   "name": "renew",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Your documents' dates in one private place: passports, visas, licences and insurance, with reminders well ahead, entirely on your device.",
   "private": true,
   "type": "module",
