@@ -239,7 +239,6 @@ input[type=date].text-in{font-family:var(--f-sans);min-height:44px}
 .btn-start{min-height:64px;font-size:19px}
 
 /* home */
-.test-note{padding:12px 14px;gap:4px;border-style:dashed}
 .search{display:block}
 .timeline{display:flex;flex-direction:column;gap:18px}
 .group h2{margin:0 0 8px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}

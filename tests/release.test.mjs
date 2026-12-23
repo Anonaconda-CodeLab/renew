@@ -1,5 +1,5 @@
 // Copyright (C) 2026 Anonaconda Code Lab · SPDX-License-Identifier: GPL-3.0-or-later
-// The release pipeline, the private-phase test APKs and the Android build settings. Adapted from Remark's
+// The release pipeline and the Android build settings. Adapted from Remark's
 // tests/release.test.mjs (Remark 0.1.1, commit eae1d82, itself from Still Point's).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -35,10 +35,10 @@ test('release workflow: three jobs; only publish can write, only sign sees the k
   assert.ok(validate >= 0 && gradle > validate, 'the Gradle wrapper is validated before the build runs it');
 });
 
-test('private phase: the studio-key workflow never runs (no push trigger; every job skipped while private)', () => {
+test('1.0.0: the studio-key workflow runs on pushes to main (as Remark 1.0.0); never in a private repository', () => {
   const w = r('.github/workflows/android.yml');
   const on = w.slice(w.indexOf('\non:'), w.indexOf('\npermissions:'));
-  assert.ok(!/^\s*push:/m.test(on), 'no push trigger while private');
+  assert.match(on, /\n  push:\n    branches: \[main\]\n    paths: \['src\/\*\*', 'docs\/MANUAL\.md', 'build\.mjs', 'package\.json', 'CHANGELOG\.md', 'mobile\/\*\*', '\.github\/workflows\/android\.yml'\]\n/);
   assert.match(on, /\n  workflow_dispatch:/);
   assert.match(w, /\n  build:\n(?:    #.*\n)*    if: \$\{\{ !github\.event\.repository\.private && /, 'build is skipped while private');
   assert.match(w, /\n  sign:\n[\s\S]*?needs: build/, 'sign needs build');
@@ -121,27 +121,16 @@ test('versions agree: package.json, mobile/package.json, build.gradle, CHANGELOG
   assert.equal(JSON.parse(r('mobile/package-lock.json')).name, 'renew-android');
 });
 
-test('debug test APK workflow (private phase): no secrets, read-only, never publishes', () => {
-  const w = r('.github/workflows/android-debug.yml');
-  assert.ok(!/secrets\.|environment:|contents: write|gh release/.test(w));
-  assert.match(w, /persist-credentials: false/);
-  assert.match(w, /npm ci --ignore-scripts/);
-  assert.match(w, /android\.permission\.INTERNET/, 'checks the APK has no internet permission');
-  assert.match(w, /android\.permission\.CAMERA/, 'and no camera permission');
-  assert.match(w, /branches: \[test\]/);
-  assert.ok(w.indexOf('wrapper-validation@') < w.indexOf('./gradlew'), 'the Gradle wrapper is validated first');
-});
-
-test('test builds: a separate app with the public test key; release builds never use it', () => {
+test('1.0.0: the private-phase test builds are gone (workflow, public test key, its signing config, the home note)', () => {
+  assert.ok(!existsSync(new URL('../.github/workflows/android-debug.yml', import.meta.url)));
+  assert.ok(!existsSync(new URL('../mobile/android/test.keystore', import.meta.url)));
   const g = r('mobile/android/app/build.gradle');
-  const debug = /\n        debug \{([\s\S]*?)\n        \}/.exec(g)[1], release = /\n        release \{\n            if \(ks\) signingConfig([\s\S]*?)\n        \}/.exec(g)[0];
-  assert.match(debug, /applicationIdSuffix '\.test'/); assert.match(debug, /signingConfig signingConfigs\.test/);
-  assert.ok(!/signingConfigs\.test/.test(release), 'release is never signed with the test key');
-  assert.match(g, /keyAlias 'renewtest'/);
-  assert.match(r('mobile/android/app/src/debug/res/values/strings.xml'), /<string name="app_name">Renew \(test\)<\/string>/);
-  assert.match(r('.github/workflows/android-debug.yml'), /com\.anonacondacodelab\.renew\.test/);
-  assert.match(r('.gitignore'), /^\*\.keystore$[\s\S]*^!mobile\/android\/test\.keystore$/m, 'only the test key is an exception');
-  assert.ok(existsSync(new URL('../mobile/android/test.keystore', import.meta.url)));
+  assert.ok(!/signingConfigs\.test|renewtest|test\.keystore/.test(g), 'no test key in the build');
+  const debug = /\n        debug \{([\s\S]*?)\n        \}/.exec(g)[1];
+  assert.match(debug, /applicationIdSuffix '\.test'/, 'a hand-made debug build still installs beside the official app');
+  assert.ok(!/test\.keystore/.test(r('.gitignore')), 'no keystore is an exception any more');
+  assert.match(r('.gitignore'), /^\*\.keystore$/m);
+  assert.ok(!/testNote|Test build/.test(r('src/body.html')), 'no "Test build" note on the home screen');
 });
 
 test('0.2.0: the reminder notification shows no names, and the daily check is inexact', () => {
@@ -198,7 +187,7 @@ test('fingerprint unlock (0.4.0): the Keystore key as agreed with operations; no
   // the dependency and the permissions it brings; the APK checks list them exactly
   assert.match(r('mobile/android/app/build.gradle'), /implementation "androidx\.biometric:biometric:\$androidxBiometricVersion"/);
   assert.match(r('mobile/android/variables.gradle'), /androidxBiometricVersion = '1\.1\.0'/);
-  for (const w of ['.github/workflows/android.yml', '.github/workflows/android-debug.yml'])
+  for (const w of ['.github/workflows/android.yml'])
     assert.match(r(w), /PWANT="android\.permission\.POST_NOTIFICATIONS android\.permission\.RECEIVE_BOOT_COMPLETED android\.permission\.USE_BIOMETRIC android\.permission\.USE_FINGERPRINT "/, w);
   // the page's side
   const n = r('src/native.js');
@@ -216,7 +205,7 @@ test('fingerprint review finding B (0.4.2): locking closes and empties the quest
 });
 
 test('0.4.3 (CodeRabbit L2): the exact permission check counts uses-permission-sdk-23 lines too', () => {
-  for (const w of ['.github/workflows/android.yml', '.github/workflows/android-debug.yml'])
+  for (const w of ['.github/workflows/android.yml'])
     assert.ok(r(w).includes(`GOT=$(sed -n "s/^uses-permission\\(-sdk-23\\)\\{0,1\\}: name='\\([^']*\\)'.*/\\2/p" perms.txt`), w);
 });
 

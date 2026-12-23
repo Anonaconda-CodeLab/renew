@@ -7,8 +7,8 @@ android {
         applicationId "com.anonacondacodelab.renew"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 403
-        versionName "0.4.3"
+        versionCode 10000
+        versionName "1.0.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -19,16 +19,6 @@ android {
     // Release signing comes from environment variables (set by the GitHub build); without them the APK is unsigned.
     def ks = System.getenv("LEADONE_KEYSTORE")
     signingConfigs {
-        // Test builds while the repository is private: a separate app ("Renew (test)", com.anonacondacodelab.renew.test)
-        // signed with a fixed key kept in the repository, so each test APK updates the previous one. The key signs test
-        // builds only: it is public, and release builds never use it (they are signed with the studio's key in the
-        // protected signing environment). Removed at launch, as in Remark.
-        test {
-            storeFile file('../test.keystore')
-            storePassword 'android'
-            keyAlias 'renewtest'
-            keyPassword 'android'
-        }
         release {
             if (ks) {
                 storeFile file(ks)
@@ -43,10 +33,9 @@ android {
         includeInBundle = false
     }
     buildTypes {
-        // a debug build installs beside the official app as "Renew (test)" and can never update it
+        // a debug build (built by hand) installs beside the official app as "Renew (test)"
         debug {
             applicationIdSuffix '.test'
-            signingConfig signingConfigs.test
         }
         release {
             if (ks) signingConfig signingConfigs.release

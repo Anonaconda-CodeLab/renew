@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<!-- Test builds (android-debug.yml) install as a separate app, "Renew (test)", beside the official one -->
+<!-- A debug build (built by hand) installs as a separate app, "Renew (test)", beside the official one -->
 <resources>
     <string name="app_name">Renew (test)</string>
     <string name="title_activity_main">Renew (test)</string>

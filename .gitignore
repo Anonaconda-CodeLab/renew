@@ -24,4 +24,3 @@ Thumbs.db
 *.jks
 *.keystore
 # the one exception, while the repository is private: the public key for test builds only (see mobile/android/app/build.gradle)
-!mobile/android/test.keystore

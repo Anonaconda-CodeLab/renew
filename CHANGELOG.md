@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0
+The first release (23 Dec 2026), the same app as 0.4.3, which the owner tested on his phones and operations checked.
+- The "Test build" note is gone from the home screen.
+- Releases: the Android workflow builds, signs (the studio's key, each signing approved by the owner) and publishes on
+  changes to `main` again, as in Remark 1.0.0. The private-phase test builds are gone: the "Renew (test)" workflow
+  (`android-debug.yml`) and its public test key. Uninstall "Renew (test)" from test phones; it can't update to Renew.
+- The icon stays the violet one (owner's decision, 23 Dec 2026).
+
 ## 0.4.3
 Fixes from CodeRabbit's review of PR #1, as agreed by operations (`claude/renew-coderabbit-triage.md`):
 - **Reminders for far-off dates (R1):** Android now gets every future reminder, however far off, and overdue reminders

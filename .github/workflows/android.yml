@@ -2,11 +2,9 @@ name: Android APK
 # Adapted from Remark's android.yml (Remark 1.0.0, commit 8fd4b7a), with Flatbed 1.0.4's guard that stops a release run
 # off main before anything is signed, and its check for the camera permission.
 #
-# NOT USED WHILE THE REPOSITORY IS PRIVATE: GitHub can't protect the "signing" environment with the owner's approval in
-# a private repository, so the studio's key is never used for Renew yet. Test APKs come from android-debug.yml instead.
-# Until the launch this workflow has no push trigger, and if it is started by hand every job is skipped (the build job
-# checks that the repository is public; sign and publish need it). At the launch: the owner sets up "signing" for renew,
-# then the push trigger below comes back (as in Remark 1.0.0).
+# The repository is public since 23 Dec 2026 and the "signing" environment is set up (1.0.0): the push trigger is back,
+# as in Remark 1.0.0. The build job still refuses to run in a private repository, where GitHub can't protect
+# "signing" with the owner's approval. (Before the launch, test APKs came from android-debug.yml, now removed.)
 #
 # Builds the Android app (mobile/) from the same web app in dist/, signs it with the studio's release key, and publishes
 # it. Pushes to main publish the "android-test" pre-release. Running this workflow by hand on another branch (such as
@@ -22,8 +20,9 @@ name: Android APK
 #             so every run waits here for the owner's approval.
 #   publish - the only job that can write: creates the release or the pre-release.
 on:
-  # private phase: no push trigger (at the launch, restore:
-  #   push: branches: [main], paths: ['src/**', 'docs/MANUAL.md', 'build.mjs', 'package.json', 'CHANGELOG.md', 'mobile/**', '.github/workflows/android.yml'])
+  push:
+    branches: [main]
+    paths: ['src/**', 'docs/MANUAL.md', 'build.mjs', 'package.json', 'CHANGELOG.md', 'mobile/**', '.github/workflows/android.yml']
   workflow_dispatch:
     inputs:
       release:

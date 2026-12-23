@@ -107,10 +107,9 @@
 - **Signing:** every APK published by the Android workflow (`android.yml`) is signed with the studio's key through the
   protected `signing` environment, each signing approved by the owner, and official releases come from `main` only;
   the workflow fails if an APK is signed with any other key.
-- **Test builds while the repository is private** (`android-debug.yml`) are a separate app, "Renew (test)"
-  (`com.anonacondacodelab.renew.test`), signed with a public test key kept in the repository, and are never published.
-  That key can't update the official app: Android requires the same signer for the same app, and the official app is
-  `com.anonacondacodelab.renew` signed with the studio's key. The workflow and key are removed at launch.
+- **Test builds before the launch** were a separate app, "Renew (test)" (`com.anonacondacodelab.renew.test`), signed
+  with a public test key; that workflow and key were removed at 1.0.0. They could never update the official app
+  (`com.anonacondacodelab.renew`, signed with the studio's key). Uninstall "Renew (test)" from any test phone.
 
 ## Reporting a vulnerability
 Please report security issues privately using GitHub's **Security → Report a vulnerability** on this repository rather

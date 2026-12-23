@@ -114,7 +114,6 @@
     "mobile/android/app/src/main/java/com/anonacondacodelab/renew/RenewPlugin.java": "Flatbed FlatbedPlugin.java, Flatbed 1.0.4 (commit 1920e0e)",
     "mobile/android/app/src/main/java/com/anonacondacodelab/renew/MainActivity.java": "Flatbed MainActivity.java, Flatbed 1.0.4 (commit 1920e0e)",
     ".github/workflows/android.yml": "Remark .github/workflows/android.yml, Remark 1.0.0 (commit 8fd4b7a), with Flatbed 1.0.4's main-only release guard",
-    ".github/workflows/android-debug.yml": "Remark .github/workflows/android-debug.yml, Remark 0.1.1 (commit eae1d82)",
     ".github/workflows/ci.yml": "Remark .github/workflows/ci.yml, Remark 1.0.0, with Flatbed 1.0.4's leftover-files check"
   }
 }

@@ -49,13 +49,10 @@ node build.mjs     # -> dist/
 npm test           # builds, then runs the tests (Node 20.12 or later; no packages to install)
 ```
 
-## Test builds
-While the repository is private, every push to `test` builds a test APK, **"Renew (test)"**
-(`com.anonacondacodelab.renew.test`), signed with a public test key kept in this repository
-(`mobile/android/test.keystore`). It installs beside the official app and can never update it. The workflow
-(`android-debug.yml`) and the key are removed at launch, as for Remark. Until then the studio-key workflow
-(`android.yml`) never runs: it has no push trigger, and a run started by hand skips every job while the repository is
-private, so nothing ever asks for the studio's signing key.
+## Releases
+Every change to `main` builds the Android app, signs it with the studio's key (each signing approved by the owner in
+the protected `signing` environment) and publishes it as the `android-test` pre-release. Official releases are made by
+running the Android workflow by hand on `main` with "release" ticked.
 
 ## Hosting
 Cloudflare Pages, from this repository: build command `node build.mjs`, output `dist`, variable `NODE_VERSION=22`.

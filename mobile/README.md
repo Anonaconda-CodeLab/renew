@@ -20,11 +20,8 @@ emptied before each share and when the app starts, and exposed only to the app c
 
 ## Building
 
-While the repository is private, every push to `test` builds a test APK, "Renew (test)"
-(`com.anonacondacodelab.renew.test`, `.github/workflows/android-debug.yml`), signed with the public test key
-`android/test.keystore`, and attaches it to the run for 14 days; it installs beside the official app and can never
-update it. After the launch, GitHub builds the signed APK on every change to `main` (`.github/workflows/android.yml`)
-and publishes it as the `android-test` pre-release. To build locally you need Node 22, JDK 21 and the Android SDK:
+GitHub builds the signed APK on every change to `main` (`.github/workflows/android.yml`) and publishes it as the
+`android-test` pre-release; official releases are run by hand on `main`. To build locally you need Node 22, JDK 21 and the Android SDK:
 
 ```
 node build.mjs                      # in the repository root
