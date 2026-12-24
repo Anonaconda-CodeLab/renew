@@ -155,7 +155,7 @@ with sync_playwright() as pw:
     # (1.0.1, CodeRabbit C1) the app's own retry path: the real half-size render and reading run, then the retry is made
     # to fail: the first reading stands and the photo stays, usable. Then made to succeed: its date is shown.
     def retry_case(how, expect_title):
-        page.evaluate("how => { if (!window.__retry) window.__retry = RenewPage.retry; RenewPage.retry = (first, again, ms) => window.__retry(first, async () => { const r = await again(); if (how === 'fail') throw new Error('made to fail'); return Object.assign({}, r || first, { expiry: { date: '2029-06-30', options: ['2029-06-30'], doubts: [], source: 'label' } }); }, ms); }", how)
+        page.evaluate("how => { if (!window.__retry) window.__retry = RenewPage.retry; RenewPage.retry = (first, again, ms) => window.__retry(how === 'fail' ? Object.assign({}, first, { candidates: (first.candidates || []).concat([{ date: '2031-03-03', options: ['2031-03-03'], label: null, line: 0 }]) }) : first, async () => { const r = await again(); if (how === 'fail') throw new Error('made to fail'); return Object.assign({}, r || first, { expiry: { date: '2029-06-30', options: ['2029-06-30'], doubts: [], source: 'label' } }); }, ms); }", how)
         page.click('#btnHome'); add('Something else'); page.fill('#fName', 'Retry ' + how)
         page.set_input_files('#fileChoose', nodate)
         page.wait_for_selector('#scrRead:not([hidden])')
@@ -165,7 +165,9 @@ with sync_playwright() as pw:
         return title, date
     t, d = retry_case('fail', 'No expiry date found')
     rep = page.text_content('#readReport')
-    check(t == 'No expiry date found' and '(again, at half size)' in rep, f'(1.0.1) a failing retry: the first reading stands ({t})')
+    # (CodeRabbit, 4th review) the first reading carries a date of its own (3 Mar 2031): it must still be offered after
+    # the retry fails, which an empty replacement wouldn't do
+    check(t == 'No expiry date found' and '(again, at half size)' in rep and '3 Mar 2031' in page.text_content('#readOptions'), f'(1.0.1) a failing retry: the first reading stands, with its date ({t})')
     page.click('#btnReadSkip'); page.wait_for_selector('#scrEdit:not([hidden])')
     page.wait_for_function("() => document.querySelector('#editPhotos .busy-veil') === null && document.querySelectorAll('#editPhotos li').length === 1", timeout=300000)
     page.fill('#fExpires', '2030-01-15'); page.click('#btnSave'); page.wait_for_selector('#scrCard:not([hidden])', timeout=60000)
