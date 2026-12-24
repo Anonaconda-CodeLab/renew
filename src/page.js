@@ -44,6 +44,26 @@ const RenewPage = (() => {
     scores.forEach((v, t) => { if (v > scores[best]) best = t; });
     return best !== current && scores[best] >= 6 && scores[best] >= 2 * scores[current] ? best : current;
   }
-  return { whole, usable, area, textScore, bestTurn };
+  // (1.0.1) a small picture is enlarged before reading (the owner's 1533×845 sticker photo was read at that size, with
+  // lines 9-30 px tall: too small for the engine); bilinear, greyscale PGM in and out, at most 3000 px on its long side
+  function enlarge(pgm, minSide) {
+    const head = /^P5\s+(\d+)\s+(\d+)\s+255\s/.exec(new TextDecoder('latin1').decode(pgm.subarray(0, 40)));
+    if (!head) return null;
+    const w = +head[1], h = +head[2], long = Math.max(w, h), off = head[0].length;
+    if (long >= (minSide || 2000)) return null;
+    const k = Math.min(2, 3000 / long), W = Math.round(w * k), H = Math.round(h * k);
+    const src = pgm.subarray(off, off + w * h), top = new TextEncoder().encode(`P5\n${W} ${H}\n255\n`);
+    const out = new Uint8Array(top.length + W * H); out.set(top);
+    for (let y = 0; y < H; y++) {
+      const sy = Math.min(h - 1, Math.max(0, (y + 0.5) / k - 0.5)), y0 = Math.floor(sy), y1 = Math.min(h - 1, y0 + 1), fy = sy - y0;
+      for (let x = 0; x < W; x++) {
+        const sx = Math.min(w - 1, Math.max(0, (x + 0.5) / k - 0.5)), x0 = Math.floor(sx), x1 = Math.min(w - 1, x0 + 1), fx = sx - x0;
+        const a = src[y0 * w + x0] * (1 - fx) + src[y0 * w + x1] * fx, b = src[y1 * w + x0] * (1 - fx) + src[y1 * w + x1] * fx;
+        out[top.length + y * W + x] = Math.round(a * (1 - fy) + b * fy);
+      }
+    }
+    return { pgm: out, w: W, h: H };
+  }
+  return { whole, usable, area, textScore, bestTurn, enlarge };
 })();
 if (typeof globalThis !== 'undefined') globalThis.RenewPage = RenewPage;

@@ -33,7 +33,18 @@
     return order === 'mdy' ? `${MONTHS[m - 1]} ${d}, ${y}` : `${d} ${MONTHS[m - 1]} ${y}`;
   }
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-  // "in 45 days", "in 4 months", "in 2 years and 3 months", "expired 12 days ago"
+  // (0.4.4, the owner: be exact) "in 45 days", "in 3 months and 28 days", "in 1 year, 3 months and 28 days",
+  // "in 4 years and 3 months" (days left out from two years on), "expired 12 days ago"
+  const andList = parts => parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts[0];
+  function spanText(days, expires) {
+    const s = K.span(today(), expires);
+    if (!s) return plural(days, 'day');
+    const parts = [];
+    if (s.years) parts.push(plural(s.years, 'year'));
+    if (s.months) parts.push(plural(s.months, 'month'));
+    if (s.days && s.years < 2) parts.push(plural(s.days, 'day'));
+    return andList(parts.length ? parts : [plural(days, 'day')]);
+  }
   function until(days, expires, due) {   // due: a 90-day report ("Due in 12 days")
     if (days == null) return '';
     const V = due ? 'Due' : 'Expires';
@@ -41,10 +52,7 @@
     if (days === 1) return `${V} tomorrow`;
     if (days < 0) return due ? `Overdue by ${plural(-days, 'day')}` : `Expired ${-days === 1 ? 'yesterday' : plural(-days, 'day') + ' ago'}`;
     if (days <= 60) return `${V} in ${plural(days, 'day')}`;
-    let months = 0;
-    while (K.addMonths(today(), months + 1) <= expires) months++;
-    const y = Math.floor(months / 12), m = months % 12;
-    return `${V} in ` + (y ? plural(y, 'year') + (m ? ` and ${plural(m, 'month')}` : '') : plural(m, 'month'));
+    return `${V} in ${spanText(days, expires)}`;
   }
   const KIND_NAMES = { document: 'Document', insurance: 'Insurance', vehicle: 'Vehicle', renewal: 'Renewal', other: 'Other' };
   const TYPE_NAMES = { passport: 'Passport', visa: 'Visa', id: 'ID card', licence: 'Driving licence', permit: 'Work permit', report90: '90-day report' };
@@ -169,7 +177,7 @@
         else {
           const left = K.daysLeft(c, day);
           side.append(el('span', 'rc-date', fmt(c.expires)));
-          const chip = el('span', 'chip ' + CHIP[g]); chip.append(el('i'), el('span', '', short(left)));
+          const chip = el('span', 'chip ' + CHIP[g]); chip.append(el('i'), el('span', '', short(left, c.expires)));
           side.append(chip);
         }
         b.append(main, side);
@@ -179,12 +187,16 @@
       sec.append(ul); box.append(sec);
     }
   }
-  function short(left) {   // the chip on a row: "12 days ago", "today", "45 days", "8 months", "3 years"
+  // the chip on a row: "12 days ago", "today", "45 days", "3 mo 28 d", "1 yr 3 mo", "4 yr" (1.0.1: the same calendar
+  // count as the card page, never rounded up: 118 days was "4 months")
+  function short(left, expires) {
     if (left < 0) return -left === 1 ? '1 day ago' : `${-left} days ago`;
     if (left === 0) return 'today';
     if (left <= 60) return plural(left, 'day');
-    if (left < 730) return plural(Math.round(left / 30.44), 'month');
-    return plural(Math.floor(left / 365.25), 'year');
+    const s = K.span(today(), expires);
+    if (!s) return plural(left, 'day');
+    if (!s.years) return `${s.months} mo` + (s.days ? ` ${s.days} d` : '');
+    return `${s.years} yr` + (s.months && s.years < 10 ? ` ${s.months} mo` : '');
   }
   $('q').addEventListener('input', () => renderHome());
 
@@ -355,12 +367,15 @@
     if (withText && ocrOk) {
       let g = await FlatbedWork.render(p.key, p.blob, Object.assign({}, look, { skew, maxSide: READ_SIDE, out: 'pgm' }));
       skew = g.skew;
+      // (1.0.1) a small picture (a small photo, or a tight crop) is enlarged before it is read
+      const big = RenewPage.enlarge(g.pgm);
+      if (big) g = Object.assign({}, g, big);
       if (rd && rd.p === p) $('readMsg').textContent = 'Reading the text on this device. The first time takes longest.';
       // each pass's output is kept for "Reading details" (src/report.js) while the form is open
       const passes = [];
       // (0.1.6: the 0.1.5 second reading "without brightening" is gone: the page worker makes the same greyscale picture
       // for reading whatever the look, so it read the very same picture again)
-      const readAt = async gg => { passes.length = 0; return D.fromPhoto(async (img, langs) => { const o = await FlatbedOcr.recognize(img, langs); passes.push({ langs, out: o }); return o; }, gg.pgm, { order, today: today(), rule: thaiLicence() ? 'th-licence' : '' }); };
+      const readAt = async (gg, keep) => { if (!keep) passes.length = 0; return D.fromPhoto(async (img, langs) => { const o = await FlatbedOcr.recognize(img, langs); passes.push({ langs, out: o, half: !!keep }); return o; }, gg.pgm, { order, today: today(), rule: thaiLicence() ? 'th-licence' : '' }); };
       p.read = await readAt(g);
       // (0.1.4) nothing found: the photo may be turned (a card photographed sideways the other way, or upside down: the
       // owner's licence, 22 Dec 2026). Each of the four ways round is read once, smaller and in English only, and the
@@ -379,7 +394,26 @@
           if (rd && rd.p === p) $('readMsg').textContent = 'The photo was turned: reading it the right way up.';
           g = await FlatbedWork.render(p.key, p.blob, Object.assign({}, look, { skew: 'auto', maxSide: READ_SIDE, out: 'pgm' }));
           skew = g.skew;
+          const big2 = RenewPage.enlarge(g.pgm);
+          if (big2) g = Object.assign({}, g, big2);
           p.read = await readAt(g);
+        }
+      }
+      // (1.0.1, operations) still nothing: read once more at half size, which catches large print (the year on a Thai
+      // insurance sticker is printed far larger than the day and month, and is missed at full size). Only after a
+      // failed reading; "Type it myself" stays available meanwhile. Its details are added to the first reading's.
+      if (!p.read.expiry && !p.read.lifelong) {
+        if (rd && rd.p === p) $('readMsg').textContent = 'Trying again…';
+        const half = Math.max(600, Math.round(Math.max(g.w, g.h) / 2));
+        const h = await FlatbedWork.render(p.key, p.blob, Object.assign({}, look, { skew, maxSide: half, out: 'pgm' }));
+        if (Math.max(h.w, h.h) < Math.max(g.w, g.h)) {
+          const first = p.read, again = await readAt(h, true);
+          if (again.expiry || again.lifelong) { p.read = again; g = h; }
+          else {
+            // the page's other dates from both readings, for the person to pick from
+            const seen = new Set(first.candidates.map(c => c.date));
+            p.read = Object.assign({}, first, { candidates: first.candidates.concat(again.candidates.filter(c => !seen.has(c.date))) });
+          }
         }
       }
       p.readW = g.w; p.readH = g.h;
@@ -537,6 +571,7 @@
         // one reading, but not a certain one (0.1.1): the person confirms it with a tap
         title = 'Is this the expiry date?';
         msg = (doubts.includes('mrz-check') ? 'Part of the machine-readable lines was misread, so check this date against the paper. ' : '') +
+          (doubts.includes('split') ? 'The year is printed apart from the day and month (larger, or on its own line), so check that they belong together. ' : '') +
           (doubts.includes('past') ? `${fmt(x.date)} has already passed. If the document has expired, choose it; if not, it was probably misread (a birth or issue date), so type the date yourself.` : '');
         legend = 'The expiry date is';
       } else if (choices.length === 1) {

@@ -83,3 +83,11 @@ test('every element the app looks up by id is on the page, once', () => {
     assert.equal(html.split(`id="${id}"`).length - 1, 1, id);
   }
 });
+
+test('1.0.1 (operations): "Check for updates" opens Renew\'s page; no screenshot requests; no "for testing" label', () => {
+  assert.ok(html.includes('<a class="btn" href="https://anonacondacodelab.com/renew/" rel="noopener noreferrer">Check for updates</a>'));
+  assert.ok(!/renew\.anonacondacodelab\.com\/android/.test(html));
+  assert.ok(!/screenshot of the app|for testing\)/i.test(html));
+  assert.ok(!/screenshot of the app/i.test(readFileSync(new URL('../docs/MANUAL.md', import.meta.url), 'utf8')));
+  assert.match(readFileSync(new URL('../.github/workflows/android.yml', import.meta.url), 'utf8'), /Install guide: https:\/\/anonacondacodelab\.com\/renew\//);
+});

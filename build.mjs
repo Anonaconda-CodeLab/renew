@@ -23,6 +23,9 @@ const PROJECT = {
   // Android app announced on the website: the install page (dist/android.html) and the manual's [[android]] parts.
   // Off until the launch; the APK itself is built either way.
   androidPage: false,
+  // (1.0.1, operations) Renew's page on the studio's website: "Check for updates" in Settings and help, and the
+  // install guide named in the release notes (Renew is APK-only; renew.anonacondacodelab.com doesn't exist)
+  updatesUrl: 'https://anonacondacodelab.com/renew/',
   // text-recognition languages bundled with the app (src/lang/<code>.traineddata.gz), used to read dates from photos
   languages: [['eng', 'English'], ['tha', 'ไทย']]
 };
@@ -34,12 +37,12 @@ const safeUrl = u => /^https:\/\/[\w.-]+(\/[\w./%-]*)?$/.test(u) ? u : '';
 const contact = /^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(PROJECT.contact) ? PROJECT.contact : '';
 // the commit an APK was built from: the Android workflows set APP_BUILD_ID
 const BUILD = /^[0-9a-f]{40}$/.test(process.env.APP_BUILD_ID || '') ? process.env.APP_BUILD_ID.slice(0, 7) : '';
-const repo = safeUrl(PROJECT.repoUrl), kofi = /^[A-Za-z0-9_]{1,60}$/.test(PROJECT.kofi) ? 'https://ko-fi.com/' + PROJECT.kofi : '';
+const updates = safeUrl(PROJECT.updatesUrl), repo = safeUrl(PROJECT.repoUrl), kofi = /^[A-Za-z0-9_]{1,60}$/.test(PROJECT.kofi) ? 'https://ko-fi.com/' + PROJECT.kofi : '';
 const about = `<div class="card" id="aboutCard">
       <div><div class="dev-name">About ${APP.APP_NAME}</div><div class="dev-meta">Version ${APP.VERSION}${BUILD ? ` · build ${BUILD}` : ''} · free and open source (GNU GPL v3) · runs entirely on this device</div></div>
       <p class="dev-meta" style="margin:0">© 2026 Anonaconda Code Lab. You may use, share and modify this app under the GNU General Public License v3 or later; it comes with no warranty. Dates are read from photos by Tesseract (Apache License 2.0) with Leptonica (BSD 2-Clause); all licences are under Licences.</p>
-      ${contact ? `<p class="dev-meta" style="margin:0">Questions or problems: <a href="mailto:${contact}">${contact}</a>. A description or a screenshot of the app is usually enough; please never send photos of your documents.</p>` : ''}
-      <div class="acts-row"><button id="btnHelp2" class="btn">User manual</button>${appUrl && PROJECT.androidPage ? `<a class="btn native-only" href="${appUrl}/android.html?v=${APP.VERSION}" rel="noopener noreferrer">Check for updates</a>` : ''}${PROJECT.androidPage ? '<a class="btn web-only" href="/android.html">Android app</a>' : ''}${repo ? `<a class="btn" href="${repo}" rel="noopener noreferrer">Source code</a>` : ''}${kofi ? `<a class="btn coffee" href="${kofi}" rel="noopener noreferrer">☕ Support on Ko-fi</a>` : ''}</div>
+      ${contact ? `<p class="dev-meta" style="margin:0">Questions or problems: <a href="mailto:${contact}">${contact}</a>. Describe what happened in words (Renew blocks screenshots to keep your cards private); if a date wasn't read, copy the Reading details (at the bottom of the reading screen) into your message. Please never send photos of your documents.</p>` : ''}
+      <div class="acts-row"><button id="btnHelp2" class="btn">User manual</button>${updates ? `<a class="btn" href="${updates}" rel="noopener noreferrer">Check for updates</a>` : ''}${appUrl && PROJECT.androidPage ? `<a class="btn native-only" href="${appUrl}/android.html?v=${APP.VERSION}" rel="noopener noreferrer">Check for updates</a>` : ''}${PROJECT.androidPage ? '<a class="btn web-only" href="/android.html">Android app</a>' : ''}${repo ? `<a class="btn" href="${repo}" rel="noopener noreferrer">Source code</a>` : ''}${kofi ? `<a class="btn coffee" href="${kofi}" rel="noopener noreferrer">☕ Support on Ko-fi</a>` : ''}</div>
     </div>`;
 
 // on the web only (hidden in the Android app): where to get the Android app, under the home screen's privacy line

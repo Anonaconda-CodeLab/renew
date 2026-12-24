@@ -193,7 +193,7 @@ jobs:
           F="$APK_NAME-$VER.apk"; SUM=$(sha256sum "$F" | cut -d' ' -f1); echo "$SUM  $F" > "$F.sha256"
           { awk -v v="## $VER" '$0==v{f=1;next} /^## /{if(f)exit} f' CHANGELOG.md
             echo; echo "## Download and check"
-            echo "- **$F** (below). Install guide: https://renew.anonacondacodelab.com/android.html"
+            echo "- **$F** (below). Install guide: https://anonacondacodelab.com/renew/"
             echo "- SHA-256 of the APK: \`$SUM\`"
             echo "- Signing certificate SHA-256: \`$CERT\`"
             echo; echo "Built by GitHub Actions from this tag's source code (also attached below). No internet permission."; } > notes.md

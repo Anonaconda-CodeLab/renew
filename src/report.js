@@ -46,7 +46,7 @@ const RenewReport = (() => {
     if (i.photo) r.push(`Photo ${i.photo.w}×${i.photo.h}; page edge ${i.found ? 'found' : 'not found (whole photo used)'}; page read at ${i.page ? i.page.w + '×' + i.page.h : '?'}` + (i.turns ? `, turned ${i.turns * 90}° to read it` : '') + (i.skew ? `, straightened ${(+i.skew).toFixed(1)}°` : ''));
     for (const p of i.passes || []) {
       const ls = lines(p.out);
-      r.push('', `Pass ${(p.langs || []).join('+')}: ${ls.length} lines`);
+      r.push('', `Pass ${(p.langs || []).join('+')}${p.half ? ' (again, at half size)' : ''}: ${ls.length} lines`);
       for (const l of ls.slice(0, 60)) {
         const m = D().mrzCheck(l.text, today);
         const mrz = m ? `  [machine-readable? ${m.chars} chars, ${m.fillers} <; checks: ${m.both ? 'both pass' : m.expiryOnly ? 'expiry only' : 'none pass'}]` : '';

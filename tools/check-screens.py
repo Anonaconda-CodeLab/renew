@@ -129,9 +129,12 @@ with sync_playwright() as pw:
     page.click('#btnHome'); add('Something else')
     page.set_input_files('#fileChoose', nodate)
     page.wait_for_selector('#scrRead:not([hidden])')
+    # (1.0.1, operations) after a failed reading, "Trying again…" at half size, with "Type it myself" still usable
+    page.wait_for_function("() => document.getElementById('readMsg').textContent === 'Trying again…'", timeout=300000)
+    check(page.is_enabled('#btnReadSkip') and page.is_visible('#btnReadSkip'), '(1.0.1) "Trying again…" shows, and "Type it myself" stays available')
     page.wait_for_function("() => document.getElementById('readBusy').hidden && !document.getElementById('readTitle').textContent.startsWith('Reading')", timeout=300000)
     rep3 = page.text_content('#readReport')
-    check(page.text_content('#readTitle') == 'No expiry date found' and 'plain' not in rep3, 'no dates: nothing found (no second reading)')
+    check(page.text_content('#readTitle') == 'No expiry date found' and 'plain' not in rep3 and '(again, at half size)' in rep3, 'no dates: nothing found, after the half-size second reading (in the details)')
     page.click('#btnReadSkip'); page.click('#btnEditCancel')
     if page.is_visible('#ask'): page.click('#askYes')
 

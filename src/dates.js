@@ -115,6 +115,32 @@ const RenewDates = (() => {
   const TEXT_MDY = new RegExp(`(${MON})\\s*(\\d{1,2})(?:st|nd|rd|th)?\\s*,?\\s*(\\d{4})(?!\\d)`, 'gi');
   const MONTH_YEAR = new RegExp(`(${MON})\\s*[-.,]?\\s*(\\d{4})(?!\\d)`, 'gi');
   const NUM_MONTH_YEAR = /(?<![\d.\/-])(\d{1,2})\s?\/\s?(\d{4}|\d{2})(?![\d\/.])/g;
+  // (1.0.1) a day and month with no year after them ("5 เม.ย."), and a year standing apart: on Thai insurance stickers
+  // the year is printed far larger than the day and month (the owner, 24 Dec 2026), and the engine reads it as a
+  // line, or a word, of its own
+  const DAY_MONTH = new RegExp(`(?<!\\d)(\\d{1,2})\\s*[-.]?\\s*(${MON})(?!\\s*[-.,]?\\s*\\d)`, 'gi');
+  const LONE_YEAR = /(?<!\d)(25[5-9]\d|26[0-4]\d|20[0-9]\d)(?!\d)/g;
+  // the year that goes with a day and month: later on the same line past a little noise, else alone on a line next to it
+  function splitDates(lines, li) {
+    const out = [], text = lines[li].text;
+    DAY_MONTH.lastIndex = 0; let m;
+    while ((m = DAY_MONTH.exec(text))) {
+      const mo = monthOf(m[2]), d = +m[1], thai = /[\u0E00-\u0E7F]/.test(m[2]);
+      if (!mo || d < 1 || d > 31) continue;
+      let ys = [];
+      const rest = /^[^\d\u0E00-\u0E7Fa-z]{0,8}(\d{4})(?!\d)/i.exec(text.slice(m.index + m[0].length));
+      if (rest) ys = [rest[1]];
+      else for (const n of [li + 1, li - 1]) {
+        if (n < 0 || n >= lines.length || ys.length) continue;
+        const found = [...lines[n].text.matchAll(LONE_YEAR)].map(x => x[1]);
+        if (found.length === 1 && !datesIn(lines[n].text, 'dmy').length) ys = found;
+      }
+      if (ys.length !== 1) continue;
+      const y = year(ys[0], thai || +ys[0] >= 2400);
+      if (realDate(y, mo, d)) out.push({ start: m.index, end: m.index + m[0].length, options: [iso(y, mo, d)], worded: true });
+    }
+    return out;
+  }
 
   // every date written in a line: { start, end, options: [iso…], monthOnly }
   function datesIn(text, order) {
@@ -168,8 +194,8 @@ const RenewDates = (() => {
 
   // ---------- labels ----------
   const LABELS = {
-    expiry: /date\s*of\s*expir[a-z]*|expir[a-z]*\s*date|expir(?:y|es?|ation)|(?<![a-z])exp\.?(?![a-z])|valid\s*(?:until|till|thr[uy]|through|to)|good\s*thr[uy]|renew(?:al)?\s*(?:date|by|due)|due\s*date|due\s*(?:on|by)|date\s*d['’]\s*expiration|valable\s*jusqu|(?<![a-z])until(?![a-z])|(?<![a-z])jusqu|หมด\s*อายุ|ใช้\s*ได้\s*(?:จน\s*)?ถึง|สิ้น\s*อายุ|วัน\s*สิ้นสุด|ครบ\s*กำหนด|next\s*(?:date\s*(?:of|for)\s*)?(?:report|notification)|date\s*of\s*next\s*(?:report|notification)|ครั้ง\s*ต่อ\s*ไป/i,
-    issue: /date\s*of\s*issue|issue\s*date|date\s*issued|issued(?:\s*on)?|date\s*de\s*d[ée]livrance|วัน\s*ออก\s*บัตร|วัน\s*ที่\s*ออก|ออก\s*ให้\s*เมื่อ|วัน\s*อนุญาต/i,
+    expiry: /date\s*of\s*expir[a-z]*|expir[a-z]*\s*date|expir(?:y|es?|ation)|(?<![a-z])exp\.?(?![a-z])|valid\s*(?:until|till|thr[uy]|through|to)|good\s*thr[uy]|renew(?:al)?\s*(?:date|by|due)|due\s*date|due\s*(?:on|by)|date\s*d['’]\s*expiration|valable\s*jusqu|(?<![a-z])until(?![a-z])|(?<![a-z])jusqu|หมด\s*อายุ|(?:วัน\s*(?:ที่\s*)?)?สิ้น\s*สุด(?:\s*(?:การ\s*|ความ\s*)?คุ้ม\s*ครอง)?|คุ้ม\s*ครอง\s*ถึง|ถึง\s*วัน\s*ที่|ใช้\s*ได้\s*(?:จน\s*)?ถึง|สิ้น\s*อายุ|วัน\s*สิ้นสุด|ครบ\s*กำหนด|next\s*(?:date\s*(?:of|for)\s*)?(?:report|notification)|date\s*of\s*next\s*(?:report|notification)|ครั้ง\s*ต่อ\s*ไป/i,
+    issue: /date\s*of\s*issue|issue\s*date|date\s*issued|issued(?:\s*on)?|date\s*de\s*d[ée]livrance|วัน\s*ออก\s*บัตร|วัน\s*ที่\s*ออก|ออก\s*ให้\s*เมื่อ|วัน\s*อนุญาต|วัน\s*เริ่ม|เริ่ม\s*(?:ต้น|คุ้ม\s*ครอง)/i,
     birth: /date\s*of\s*birth|birth|(?<![a-z])dob(?![a-z])|born|date\s*de\s*naissance|เกิด\s*วัน\s*ที่|วัน\s*เกิด/i,
     period: /period|cover(?:ed|age)?|insured|policy|(?<![a-z])from(?![a-z])|ระยะ\s*เวลา|คุ้ม\s*ครอง|ตั้ง\s*แต่/i,
     lifelong: /ตลอด\s*ชีพ|life\s*-?\s*long|for\s*life|no\s*expiry|does\s*not\s*expire|indefinite/i
@@ -263,7 +289,8 @@ const RenewDates = (() => {
         // the label just before the date on its line, else a label on the line above. Passports often set "Date of
         // issue" and "Date of expiry" side by side with both dates on the line below: then the labels above and the
         // dates below are paired in order (left to right).
-        const before = ls.filter(l => l.end <= d.start && l.kind !== 'lifelong').pop();
+        // (1.0.1) a label inside a longer one is part of it ("ความคุ้มครอง" in "วันสิ้นสุดความคุ้มครอง", the end of cover)
+        const before = dedupeFields(ls.filter(l => l.end <= d.start && l.kind !== 'lifelong')).pop();
         let label = before ? before.kind : null, how = before ? 'same-line' : null;
         // the line above, or the one above that when the engine put a line of photo noise (no label, no date) between
         let up = li - 1;
@@ -285,6 +312,16 @@ const RenewDates = (() => {
         if (d.cardStyle && label !== 'expiry') return;   // "03/28" alone is too easily something else
         found.push({ line: li, start: d.start, end: d.end, options: d.options, monthOnly: !!d.monthOnly, worded: !!d.worded, label, how });
       });
+    });
+    // (1.0.1) dates whose year stands apart (insurance stickers): only when a line gave no whole date; always asked
+    lines.forEach((line, li) => {
+      if (found.some(f => f.line === li)) return;
+      for (const d of splitDates(lines, li)) {
+        const ls = labelsIn(line.text), before = dedupeFields(ls.filter(l => l.end <= d.start && l.kind !== 'lifelong')).pop();
+        let label = before ? before.kind : null;
+        if (!label && li > 0 && !ls.length) { const f = dedupeFields(labelsIn(lines[li - 1].text).filter(l => l.kind !== 'lifelong')); if (f.length === 1) label = f[0].kind; }
+        found.push({ line: li, start: d.start, end: d.end, options: d.options, monthOnly: false, worded: true, label, how: 'split' });
+      }
     });
     // other dates the page shows, for the person to pick from; dates labelled as a birth date are left out entirely
     result.candidates = found.filter(f => f.label !== 'birth').map(f => ({ date: f.options[0], options: f.options, label: f.label, line: f.line }));
@@ -376,6 +413,7 @@ const RenewDates = (() => {
       if (options.every(o => o < longAgo)) return false;
       // a date already passed is never a confident answer: a misread birth date always is one (the app asks)
       if (options[0] < todayIso) doubts.push('past');
+      if (best.how === 'split') doubts.push('split');   // (1.0.1) put together from apart: always asked
       result.expiry = {
         date: options[0], options, ambiguous: options.length > 1, monthOnly: best.monthOnly,
         source: best.label === 'range-end' ? 'range' : 'label', line: best.line, start: best.start, end: best.end,

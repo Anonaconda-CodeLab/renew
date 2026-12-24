@@ -131,8 +131,7 @@ it only copies when you tap it. What it does and doesn't do:
 - Some keyboards keep their own clipboard history, and Renew can't empty that. If yours does, delete the passphrase
   there once it's in your password manager.
 
-Writing the passphrase on paper and keeping it somewhere safe is the safest of all. Write the passphrase down and keep it
-somewhere safe: **if you forget it, nothing can bring your numbers, notes and photos back**, not Renew, not the studio,
+Writing the passphrase on paper and keeping it somewhere safe is the safest of all: **if you forget it, nothing can bring your numbers, notes and photos back**, not Renew, not the studio,
 no one. Backups made with a passphrase need the same passphrase to restore. If you've forgotten it, the unlock screen
 can only delete everything so you can start again. If fingerprint unlock is on, you can still open Renew with it and
 see your cards, but you can't change the passphrase or make a backup that opens without the old one.
@@ -175,5 +174,10 @@ needed** at the bottom, with its history. **Needed again** undoes it.
 
 ## Questions
 
-Write to hello@anonacondacodelab.com. A description or a screenshot of the app is usually enough; please never send
-photos of your documents.
+Write to hello@anonacondacodelab.com and describe what happened in words: Renew blocks screenshots, to keep your cards
+private. If a date wasn't read from a photo, open **Reading details** at the bottom of the reading screen, tap
+**Copy** and paste it into your message: it holds no names, numbers or dates. Please never send photos of your
+documents.
+
+**Check for updates** (Settings and help) opens Renew's page on the studio's website, with the latest version and how
+to check it.

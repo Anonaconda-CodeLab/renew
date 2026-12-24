@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.0.1
+- **Exact time left** (the owner, 24 Dec 2026: a car insurance expiring on 21 April 2027 said "3 months" on its page
+  and "4 months" in the list). Both now count calendar months and days the same way, never rounded up: "Expires in 3
+  months and 28 days" on the card, "3 mo 28 d" in the list; from a year on "1 year, 3 months and 28 days" / "1 yr 3
+  mo"; from two years on without days ("4 years and 3 months" / "4 yr 3 mo").
+- **Thai insurance stickers:** "สิ้นสุด" (and "วันสิ้นสุดความคุ้มครอง"), "คุ้มครองถึง" and "ถึงวันที่" are read as the end of
+  cover; "วันเริ่ม", "เริ่มต้น" and "เริ่มคุ้มครอง" as its start, never the expiry. Before, a lone date after "สิ้นสุด" wasn't
+  suggested, and "ความคุ้มครอง" made the end of cover look like the whole period.
+- **Years printed apart** (the owner: on Thai stickers the year is far larger than the day and month): a day and month
+  with no year ("24 ม.ค.") are put together with a year standing apart, later on the same line or alone on the line
+  next to it, and Renew always asks before using it ("The year is printed apart from the day and month…").
+- **Small pictures are enlarged before reading** (twice, up to 3000 px), as a small photo or a tight crop was read at
+  its own size, with text too small for the reader.
+- **A second reading at half size** when the first finds no date (operations, 24 Dec 2026): it catches large print,
+  such as the big year on a Thai sticker, which the reader misses at full size. "Trying again…" shows meanwhile, and
+  "Type it myself" stays available. Both readings are in the Reading details.
+- **"Check for updates"** in Settings and help opens Renew's page on the studio's website
+  (anonacondacodelab.com/renew/); the release notes' install guide points there too (it named a web address that
+  doesn't exist).
+- **Texts:** "Reading details" no longer says "(for testing)"; the manual and Settings and help no longer ask for "a
+  screenshot of the app" (Renew blocks screenshots): describe it in words, and copy the Reading details if a date
+  wasn't read; a sentence about writing the passphrase down no longer appears twice in the manual.
+
 ## 1.0.0
 The first release (23 Dec 2026), the same app as 0.4.3, which the owner tested on his phones and operations checked.
 - The "Test build" note is gone from the home screen.

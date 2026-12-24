@@ -44,3 +44,18 @@ test('0.1.4: which way a photo is turned, from how readable the text is', () => 
   assert.equal(P.bestTurn([4, 7, 0, 0], 0), 0, 'not twice as good: left alone');
   assert.equal(P.bestTurn([0, 0, 0, 9], 1), 3);
 });
+
+test('1.0.1: small pictures are enlarged before reading (twice, at most 3000 px); large ones are left alone', () => {
+  const P = globalThis.RenewPage;
+  const pgm = (w, h, f) => { const head = new TextEncoder().encode(`P5\n${w} ${h}\n255\n`); const o = new Uint8Array(head.length + w * h); o.set(head); for (let i = 0; i < w * h; i++) o[head.length + i] = f(i % w, Math.floor(i / w)); return o; };
+  const small = P.enlarge(pgm(4, 2, x => x * 60));
+  assert.equal(small.w, 8); assert.equal(small.h, 4);
+  const head = new TextDecoder().decode(small.pgm.subarray(0, 12));
+  assert.match(head, /^P5\n8 4\n255\n/);
+  const px = small.pgm.subarray(small.pgm.length - 8);
+  assert.ok(px[0] === 0 && px[7] === 180 && px.every((v, i) => i === 0 || v >= px[i - 1]), 'a smooth ramp, same ends');
+  assert.equal(P.enlarge(pgm(2000, 10, () => 0)), null);
+  const mid = P.enlarge(pgm(1600, 900, () => 9));
+  assert.equal(mid.w, 3000); assert.equal(mid.h, 1688);
+  assert.equal(P.enlarge(new Uint8Array([1, 2, 3])), null);
+});

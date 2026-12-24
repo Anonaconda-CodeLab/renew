@@ -113,6 +113,14 @@ const RenewCards = (() => {
     return due.length ? due[due.length - 1] : null;
   }
   const nextReminder = (card, day) => reminderDays(card).find(d => d >= day) || null;
+  // (1.0.1) the time left in whole calendar years, months and days: 24 Dec 2026 → 21 Apr 2027 is 3 months and 28 days
+  // (the card page said "3 months", the list's chip "4 months"; the owner asked for exact wording)
+  function span(day, until) {
+    if (!isDay(day) || !isDay(until) || until < day) return null;
+    let months = 0;
+    while (addMonths(day, months + 1) <= until) months++;
+    return { years: Math.floor(months / 12), months: months % 12, days: daysBetween(addMonths(day, months), until) };
+  }
   const daysLeft = (card, day) => card && isDay(card.expires) && !card.lifelong ? daysBetween(day, card.expires) : null;
   // Overdue (expired), Due soon (its earliest reminder has come, or within 60 days), Later, and cards with no date
   function group(card, day) {
@@ -187,6 +195,6 @@ const RenewCards = (() => {
   const dueBetween = (sched, after, upTo) => new Set(sched.filter(x => x.d > after && x.d <= upTo).flatMap(x => x.c)).size;
 
   return { KINDS, TYPES, DEFAULT_DAYS, LIMITS, make, defaultReminders, reminderDays, remindersBetween, nextReminder, daysLeft,
-    group, timeline, nextByRepeat, renew, matches, today, addDays, addMonths, daysBetween, isDay, schedule, dueBetween, afterDays };
+    group, timeline, nextByRepeat, renew, matches, today, addDays, addMonths, daysBetween, isDay, schedule, dueBetween, afterDays, span };
 })();
 if (typeof globalThis !== 'undefined') globalThis.RenewCards = RenewCards;

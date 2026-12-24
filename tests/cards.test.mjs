@@ -167,3 +167,12 @@ test('0.3.0: an expired card keeps reminding (1, 3, 7 days after, then weekly) u
   assert.equal(C.renew(gone, '2027-12-20', T).done, false);
   assert.equal(mk({ name: 'x', lifelong: true, done: true }).done, false, 'a lifelong card is never "not renewing"');
 });
+
+test('1.0.1: time left in calendar years, months and days', () => {
+  const C = globalThis.RenewCards;
+  assert.deepEqual(C.span('2026-12-24', '2027-04-21'), { years: 0, months: 3, days: 28 });
+  assert.deepEqual(C.span('2026-12-24', '2027-04-24'), { years: 0, months: 4, days: 0 });
+  assert.deepEqual(C.span('2026-01-31', '2026-03-01'), { years: 0, months: 1, days: 1 }, '31 Jan + 1 month = 28 Feb');
+  assert.deepEqual(C.span('2026-12-24', '2031-04-15'), { years: 4, months: 3, days: 22 });
+  assert.equal(C.span('2026-12-24', '2026-12-01'), null);
+});

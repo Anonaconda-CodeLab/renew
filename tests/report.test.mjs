@@ -37,3 +37,10 @@ test('the summary holds nothing personal and says what was read', () => {
   assert.match(s, /\[machine-readable\? 43 chars, 26 <; checks: none pass\]/);
   assert.match(s, /Result: expiry from mrz, future; 1 reading\(s\); doubts: mrz-check; passport; matches the printed date/);
 });
+
+test('1.0.1: the half-size second reading is named in the details', () => {
+  const R = globalThis.RenewReport;
+  const out = { words: [{ text: 'Name', x: 0, y: 0, w: 40, h: 20, conf: 80, line: 0 }] };
+  const s = R.make({ version: 'x', passes: [{ langs: ['eng'], out }, { langs: ['eng'], out, half: true }], result: { expiry: null, candidates: [] }, today: '2026-12-24' });
+  assert.match(s, /Pass eng: 1 lines/); assert.match(s, /Pass eng \(again, at half size\): 1 lines/);
+});

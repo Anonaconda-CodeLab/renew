@@ -285,3 +285,11 @@ test('0.4.3 (CodeRabbit T4): an impossible full date is not read as its month an
   assert.deepEqual(D.datesIn('Expiry April 31, 2031', 'mdy'), []);
   assert.equal(D.datesIn('Expiry April 2031', 'dmy')[0].options[0], '2031-04-30', 'a real month-only date still reads');
 });
+
+test('1.0.1: Thai insurance stickers (end of cover, start of cover)', () => {
+  const D = globalThis.RenewDates, at = { today: '2026-12-24' };
+  for (const t of ['สิ้นสุด 5 เม.ย. 2570', 'วันสิ้นสุดความคุ้มครอง 5 เม.ย. 2570', 'คุ้มครองถึง 5 เม.ย. 2570', 'ถึงวันที่ 5 เม.ย. 2570',
+    'เริ่มต้น 5 เม.ย. 2569\nสิ้นสุด 5 เม.ย. 2570', 'วันเริ่มคุ้มครอง 5 เม.ย. 2569 วันสิ้นสุดความคุ้มครอง 5 เม.ย. 2570'])
+    assert.equal(D.find(t, at).expiry && D.find(t, at).expiry.date, '2027-04-05', t);
+  assert.equal(D.find('เริ่มต้น 5 เม.ย. 2569', at).expiry, null, 'the start of cover is never the expiry');
+});
