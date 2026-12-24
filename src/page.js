@@ -66,7 +66,8 @@ const RenewPage = (() => {
   }
   // (1.0.1) the optional second reading after a failed one: `again()` reads at half size. Its result is used if it
   // found an expiry (or "never expires"); else the page's dates from both are offered. (CodeRabbit U1, B2, B5) If it
-  // fails, or hasn't finished within `ms`, the first reading stands, so a typed date can always be saved.
+  // fails, or hasn't finished within `ms`, the first reading stands and the photo is prepared next. (C2) A half-size
+  // picture still being drawn can't be stopped, so the photo's preparation waits for that drawing (seconds) to end.
   async function retry(first, again, ms) {
     let timer;
     try {

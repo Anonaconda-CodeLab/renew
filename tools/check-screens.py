@@ -152,6 +152,29 @@ with sync_playwright() as pw:
     page.click('#btnSave'); page.wait_for_selector('#scrCard:not([hidden])', timeout=60000)
     check(page.text_content('#dName') == 'Club card' and '29 Feb 2028' in page.text_content('#dFacts'), '(1.0.1) "Type it myself" during "Trying again…": the form opens and the typed date is saved')
     page.click('#btnDelete'); page.click('#askYes'); page.wait_for_selector('#scrHome:not([hidden])')
+    # (1.0.1, CodeRabbit C1) the app's own retry path: the real half-size render and reading run, then the retry is made
+    # to fail: the first reading stands and the photo stays, usable. Then made to succeed: its date is shown.
+    def retry_case(how, expect_title):
+        page.evaluate("how => { if (!window.__retry) window.__retry = RenewPage.retry; RenewPage.retry = (first, again, ms) => window.__retry(first, async () => { const r = await again(); if (how === 'fail') throw new Error('made to fail'); return Object.assign({}, r || first, { expiry: { date: '2029-06-30', options: ['2029-06-30'], doubts: [], source: 'label' } }); }, ms); }", how)
+        page.click('#btnHome'); add('Something else'); page.fill('#fName', 'Retry ' + how)
+        page.set_input_files('#fileChoose', nodate)
+        page.wait_for_selector('#scrRead:not([hidden])')
+        page.wait_for_function("() => document.getElementById('readBusy').hidden && !document.getElementById('readTitle').textContent.startsWith('Reading')", timeout=300000)
+        title, date = page.text_content('#readTitle'), page.text_content('#readDate')
+        page.evaluate("() => { RenewPage.retry = window.__retry; }")
+        return title, date
+    t, d = retry_case('fail', 'No expiry date found')
+    rep = page.text_content('#readReport')
+    check(t == 'No expiry date found' and '(again, at half size)' in rep, f'(1.0.1) a failing retry: the first reading stands ({t})')
+    page.click('#btnReadSkip'); page.wait_for_selector('#scrEdit:not([hidden])')
+    page.wait_for_function("() => document.querySelector('#editPhotos .busy-veil') === null && document.querySelectorAll('#editPhotos li').length === 1", timeout=300000)
+    page.fill('#fExpires', '2030-01-15'); page.click('#btnSave'); page.wait_for_selector('#scrCard:not([hidden])', timeout=60000)
+    check('15 Jan 2030' in page.text_content('#dFacts') and page.locator('#dPhotos li').count() == 1, '(1.0.1) and the photo is kept with the card, not busy')
+    page.click('#btnDelete'); page.click('#askYes'); page.wait_for_selector('#scrHome:not([hidden])')
+    t, d = retry_case('find', '')
+    check('30 Jun 2029' in (d or ''), f'(1.0.1) a retry that finds the date: its date is the one shown ({t}; {d})')
+    page.click('#btnReadSkip'); page.click('#btnEditCancel')
+    if page.is_visible('#ask'): page.click('#askYes')
 
     # a made-up Thai driving licence whose issue and expiry line can't be read: the year is asked (0.1.5)
     lic = os.path.join(OUT, 'thai-licence-made-up.jpg')

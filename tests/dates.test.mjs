@@ -314,5 +314,6 @@ test('1.0.1 (CodeRabbit I1-I3, A1): start of cover, split dates beside whole one
 
 test('1.0.1 (CodeRabbit B4): a split date never borrows the label of a line with a whole date', () => {
   const r = globalThis.RenewDates.find('Birth 12 August 1980\n2570\n5 เม.ย.', { today: '2026-12-24' });
-  assert.ok(r.candidates.some(c => c.date === '2027-04-05' && c.label !== 'birth'), 'still listed, unlabelled');
+  assert.ok(r.candidates.some(c => c.date === '2027-04-05' && c.label === null), 'still listed, unlabelled');
+  assert.equal(r.expiry, null, '(CodeRabbit C3) and not suggested as the expiry');
 });
