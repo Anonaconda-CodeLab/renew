@@ -16,16 +16,18 @@ const RenewReport = (() => {
   // the shape of a piece of text; kept: punctuation, spaces and '<'
   const shape = t => t.replace(/[A-Z]/g, 'A').replace(/[a-z\u00C0-\u024F]/g, c => c === c.toUpperCase() ? 'A' : 'a')
     .replace(/[\u0E01-\u0E2E]/g, 'ก').replace(/[\u0E2F-\u0E4F\u0E5A\u0E5B]/g, '').replace(/[0-9\u0E50-\u0E59]/g, '9');
-  // a line with the labels and month names Renew looks for kept as read, everything else as its shape
+  // a line with the labels Renew looks for as fixed tags ("[expiry]", "[issue]"…), month names inside dates kept as
+  // read, everything else as its shape. (1.0.1, CodeRabbit B1) No label text is copied: what can leave the phone no
+  // longer depends on which words the date finder recognises.
   function mask(line) {
     const keep = [];
-    for (const l of D().labelsIn(line)) keep.push([l.start, l.end]);
+    for (const l of D().labelsIn(line)) keep.push([l.start, l.end, `[${l.kind}]`]);
     // (0.4.3, CodeRabbit S4) a month name only next to a number (part of a date): "April May" in a name is masked
     const nextToNumber = (a, b) => /[0-9\u0E50-\u0E59][\s.,\-\/]*$/.test(line.slice(0, a)) || /^[\s.,\-\/]*[0-9\u0E50-\u0E59]/.test(line.slice(b));
     for (const m of line.matchAll(/[A-Za-zÀ-ÿ\u0E00-\u0E7F]+/g)) if (MONTH_WORDS.has(m[0].toLowerCase().replace(/\.$/, '')) && nextToNumber(m.index, m.index + m[0].length)) keep.push([m.index, m.index + m[0].length]);
     keep.sort((a, b) => a[0] - b[0]);
     let out = '', at = 0;
-    for (const [a, b] of keep) { if (a < at) continue; out += shape(line.slice(at, a)) + line.slice(a, b); at = b; }
+    for (const [a, b, tag] of keep) { if (a < at) continue; out += shape(line.slice(at, a)) + (tag || line.slice(a, b)); at = b; }
     return out + shape(line.slice(at));
   }
   // OCR output -> lines in reading order with their words' average certainty
@@ -42,7 +44,7 @@ const RenewReport = (() => {
   // info: { version, photo: { w, h }, found, page: { w, h }, skew, passes: [{ langs, out }], result, today }
   function make(info) {
     const i = info || {}, today = i.today || new Date().toISOString().slice(0, 10), r = [];
-    r.push(`Renew ${i.version || ''} reading details (no names, numbers or dates: letters are A/a/ก, digits 9)`);
+    r.push(`Renew ${i.version || ''} reading details (no names, numbers or dates: letters are A/a/ก, digits 9, labels as [tags])`);
     if (i.photo) r.push(`Photo ${i.photo.w}×${i.photo.h}; page edge ${i.found ? 'found' : 'not found (whole photo used)'}; page read at ${i.page ? i.page.w + '×' + i.page.h : '?'}` + (i.turns ? `, turned ${i.turns * 90}° to read it` : '') + (i.skew ? `, straightened ${(+i.skew).toFixed(1)}°` : ''));
     for (const p of i.passes || []) {
       const ls = lines(p.out);

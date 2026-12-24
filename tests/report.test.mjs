@@ -9,14 +9,17 @@ const R = globalThis.RenewReport;
 const words = lines => ({ words: lines.flatMap((t, li) => t.split(' ').map((w, k) => ({ text: w, x: k * 100, y: li * 50, w: 90, h: 30, conf: 80, line: li }))) });
 
 test('labels and month names stay; letters, Thai letters and digits are masked', () => {
-  assert.equal(R.mask('Date of Expiry 15 APR 2031'), 'Date of Expiry 99 APR 9999');
+  assert.equal(R.mask('Date of Expiry 15 APR 2031'), '[expiry] 99 APR 9999', '(1.0.1, B1) labels as fixed tags');
   assert.equal(R.mask('Name Somchai Jaidee 1234567890123'), 'Aaaa Aaaaaaa Aaaaaa 9999999999999');
-  assert.equal(R.mask('วันสิ้นอายุ ๑๒ มีนาคม ๒๕๗๐'), 'กกสิ้นอายุ 99 มีนาคม 9999', 'the label as Renew matches it');
+  assert.equal(R.mask('วันสิ้นอายุ ๑๒ มีนาคม ๒๕๗๐'), 'กก[expiry] 99 มีนาคม 9999', 'the label as a tag');
   assert.equal(R.mask('ชื่อ สมชาย'), 'กก กกกก', 'Thai vowels and tone marks dropped, letters masked');
   assert.equal(R.mask('P<THAJAIDEE<<SOMCHAI<<<<<'), 'A<AAAAAAAAA<<AAAAAAA<<<<<');
   // (0.4.3, CodeRabbit S4) month names only as part of a date
   assert.equal(R.mask('Name April May'), 'Aaaa Aaaaa Aaa');
-  assert.equal(R.mask('Valid until May 2031'), 'Valid until May 9999');
+  assert.equal(R.mask('Valid until May 2031'), '[expiry] May 9999');
+  // (1.0.1, CodeRabbit B1) no label word is copied, whatever the finder recognises
+  assert.equal(R.mask('สมชาย เริ่ม ดี'), 'กกกก [issue] ก');
+  assert.equal(R.mask('Valid from 1 Jan 2020'), 'Aaaaa [period] 9 Jan 9999');
 });
 
 test('the summary holds nothing personal and says what was read', () => {
@@ -29,10 +32,10 @@ test('the summary holds nothing personal and says what was read', () => {
     passes: [{ langs: ['eng'], out }], result, today: '2026-12-21' });
   for (const x of secrets) assert.ok(!s.includes(x), `"${x}" is not in the summary`);
   assert.match(s, /Photo 4000×3000; page edge found; page read at 3000×2100, straightened 0\.4°/);
-  assert.match(s, /Date of Expiry 99 March 9999 {2}\[dates: future\]/);
-  assert.match(s, /Date of Birth 99 March 9999 {2}\[dates: over 15 years ago\]/);
+  assert.match(s, /\[expiry\] 99 March 9999 {2}\[dates: future\]/);
+  assert.match(s, /\[birth\] 99 March 9999 {2}\[dates: over 15 years ago\]/);
   // (0.4.3, CodeRabbit L3) the exact results for this input
-  assert.match(s, /กกสิ้นอายุ 99 มีนาคม 9999 {2}\[dates: future\]/);
+  assert.match(s, /กก\[expiry\] 99 มีนาคม 9999 {2}\[dates: future\]/);
   assert.match(s, /\[machine-readable\? 44 chars, 14 <; checks: expiry only\]/);
   assert.match(s, /\[machine-readable\? 43 chars, 26 <; checks: none pass\]/);
   assert.match(s, /Result: expiry from mrz, future; 1 reading\(s\); doubts: mrz-check; passport; matches the printed date/);

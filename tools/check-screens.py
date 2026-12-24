@@ -143,12 +143,14 @@ with sync_playwright() as pw:
     page.set_input_files('#fileChoose', nodate)
     page.wait_for_selector('#scrRead:not([hidden])')
     page.wait_for_function("() => document.getElementById('readMsg').textContent === 'Trying again…'", timeout=300000)
-    page.click('#btnReadSkip')
+    # (CodeRabbit B6) checked and tapped in the same instant, so the retry can't finish in between
+    pending = page.evaluate("() => { const busy = !document.getElementById('readBusy').hidden && document.getElementById('readTitle').textContent.startsWith('Reading') && document.getElementById('readMsg').textContent === 'Trying again…'; document.getElementById('btnReadSkip').click(); return busy; }")
+    check(pending, '(1.0.1) the retry was still running when "Type it myself" was tapped')
     page.wait_for_selector('#scrEdit:not([hidden])')
     page.fill('#fExpires', '2028-02-29')
     page.wait_for_function("() => document.querySelector('#editPhotos .busy-veil') === null", timeout=300000)
     page.click('#btnSave'); page.wait_for_selector('#scrCard:not([hidden])', timeout=60000)
-    check(page.text_content('#dName') == 'Club card' and '2028' in page.text_content('#scrCard'), '(1.0.1) "Type it myself" during "Trying again…": the form opens and the typed date is saved')
+    check(page.text_content('#dName') == 'Club card' and '29 Feb 2028' in page.text_content('#dFacts'), '(1.0.1) "Type it myself" during "Trying again…": the form opens and the typed date is saved')
     page.click('#btnDelete'); page.click('#askYes'); page.wait_for_selector('#scrHome:not([hidden])')
 
     # a made-up Thai driving licence whose issue and expiry line can't be read: the year is asked (0.1.5)

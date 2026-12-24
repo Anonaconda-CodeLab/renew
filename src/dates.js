@@ -195,7 +195,7 @@ const RenewDates = (() => {
   // ---------- labels ----------
   const LABELS = {
     expiry: /date\s*of\s*expir[a-z]*|expir[a-z]*\s*date|expir(?:y|es?|ation)|(?<![a-z])exp\.?(?![a-z])|valid\s*(?:until|till|thr[uy]|through|to)|good\s*thr[uy]|renew(?:al)?\s*(?:date|by|due)|due\s*date|due\s*(?:on|by)|date\s*d['’]\s*expiration|valable\s*jusqu|(?<![a-z])until(?![a-z])|(?<![a-z])jusqu|หมด\s*อายุ|(?:วัน\s*(?:ที่\s*)?)?สิ้น\s*สุด(?:\s*(?:การ\s*|ความ\s*)?คุ้ม\s*ครอง)?|คุ้ม\s*ครอง\s*ถึง|ถึง\s*วัน\s*ที่|ใช้\s*ได้\s*(?:จน\s*)?ถึง|สิ้น\s*อายุ|วัน\s*สิ้นสุด|ครบ\s*กำหนด|next\s*(?:date\s*(?:of|for)\s*)?(?:report|notification)|date\s*of\s*next\s*(?:report|notification)|ครั้ง\s*ต่อ\s*ไป/i,
-    issue: /date\s*of\s*issue|issue\s*date|date\s*issued|issued(?:\s*on)?|date\s*de\s*d[ée]livrance|วัน\s*ออก\s*บัตร|วัน\s*ที่\s*ออก|ออก\s*ให้\s*เมื่อ|วัน\s*อนุญาต|(?:วัน\s*)?เริ่ม\s*(?:ต้น\s*)?(?:คุ้ม\s*ครอง)?/i,
+    issue: /date\s*of\s*issue|issue\s*date|date\s*issued|issued(?:\s*on)?|date\s*de\s*d[ée]livrance|วัน\s*ออก\s*บัตร|วัน\s*ที่\s*ออก|ออก\s*ให้\s*เมื่อ|วัน\s*อนุญาต|(?:วัน\s*)?เริ่ม(?:\s*ต้น)?(?:\s*คุ้ม\s*ครอง)?/i,
     birth: /date\s*of\s*birth|birth|(?<![a-z])dob(?![a-z])|born|date\s*de\s*naissance|เกิด\s*วัน\s*ที่|วัน\s*เกิด/i,
     period: /period|cover(?:ed|age)?|insured|policy|(?<![a-z])from(?![a-z])|ระยะ\s*เวลา|คุ้ม\s*ครอง|ตั้ง\s*แต่/i,
     lifelong: /ตลอด\s*ชีพ|life\s*-?\s*long|for\s*life|no\s*expiry|does\s*not\s*expire|indefinite/i
@@ -325,7 +325,8 @@ const RenewDates = (() => {
         // whole date (the big year on its own line: "สิ้นสุด" / "2570" / "5 เม.ย.")
         let up = li - 1;
         if (up > 0 && !labelsIn(lines[up].text).length && !datesIn(lines[up].text, order).length) up--;
-        if (!label && up >= 0 && !ls.length) { const f = dedupeFields(labelsIn(lines[up].text).filter(l => l.kind !== 'lifelong')); if (f.length === 1) label = f[0].kind; }
+        // (CodeRabbit B4) never from a line that holds a whole date (a birth date above would take the split date away)
+        if (!label && up >= 0 && !ls.length && !datesIn(lines[up].text, order).length) { const f = dedupeFields(labelsIn(lines[up].text).filter(l => l.kind !== 'lifelong')); if (f.length === 1) label = f[0].kind; }
         found.push({ line: li, start: d.start, end: d.end, options: d.options, monthOnly: false, worded: true, label, how: 'split' });
       }
     });

@@ -59,3 +59,17 @@ test('1.0.1: small pictures are enlarged before reading (twice, at most 3000 px)
   assert.equal(mid.w, 3000); assert.equal(mid.h, 1688);
   assert.equal(P.enlarge(new Uint8Array([1, 2, 3])), null);
 });
+
+test('1.0.1 (CodeRabbit B5): the second reading: used if it found the date, merged if not, and the first stands if it fails or hangs', async () => {
+  const P = globalThis.RenewPage;
+  const first = { expiry: null, candidates: [{ date: '2027-01-24' }] };
+  const found = { expiry: { date: '2027-04-05' }, candidates: [] };
+  assert.deepEqual(await P.retry(first, async () => found, 1000), { read: found, used: true });
+  const merged = await P.retry(first, async () => ({ expiry: null, candidates: [{ date: '2027-01-24' }, { date: '2030-01-01' }] }), 1000);
+  assert.equal(merged.used, false); assert.deepEqual(merged.read.candidates.map(c => c.date), ['2027-01-24', '2030-01-01']);
+  assert.deepEqual(await P.retry(first, async () => { throw new Error('worker'); }, 1000), { read: first, used: false }, 'a failure keeps the first reading');
+  const t0 = Date.now();
+  assert.deepEqual(await P.retry(first, () => new Promise(() => {}), 50), { read: first, used: false }, 'a reading that never ends keeps the first');
+  assert.ok(Date.now() - t0 < 1000);
+  assert.deepEqual(await P.retry(first, async () => null, 1000), { read: first, used: false });
+});

@@ -26,6 +26,10 @@
   asked about); a split date is joined even beside a whole date on the same line, and finds its label across the big
   year's own line; a split date is never filled into "Issued" unasked; "Use this date" takes everything from the
   reading on screen, and a photo still being read shows its newest reading; a failed second reading keeps the first.
+- From CodeRabbit's second review: the Reading details show labels as fixed tags ("[expiry]", "[issue]"…) instead of
+  the words as read, so no recognised word can carry other text out; the second reading gives up after 20 seconds (the
+  first reading stands, and a typed date can always be saved); a photo whose re-reading failed is no longer left
+  "busy"; a split date never borrows the label of a line with a whole date; tighter tests and screen checks.
 
 ## 1.0.0
 The first release (23 Dec 2026), the same app as 0.4.3, which the owner tested on his phones and operations checked.

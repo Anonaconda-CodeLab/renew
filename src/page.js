@@ -64,6 +64,21 @@ const RenewPage = (() => {
     }
     return { pgm: out, w: W, h: H };
   }
-  return { whole, usable, area, textScore, bestTurn, enlarge };
+  // (1.0.1) the optional second reading after a failed one: `again()` reads at half size. Its result is used if it
+  // found an expiry (or "never expires"); else the page's dates from both are offered. (CodeRabbit U1, B2, B5) If it
+  // fails, or hasn't finished within `ms`, the first reading stands, so a typed date can always be saved.
+  async function retry(first, again, ms) {
+    let timer;
+    try {
+      const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error('too slow')), ms || 20000); });
+      const second = await Promise.race([again(), late]);
+      if (!second) return { read: first, used: false };
+      if (second.expiry || second.lifelong) return { read: second, used: true };
+      const seen = new Set((first.candidates || []).map(c => c.date));
+      return { read: Object.assign({}, first, { candidates: (first.candidates || []).concat((second.candidates || []).filter(c => !seen.has(c.date))) }), used: false };
+    } catch (e) { return { read: first, used: false }; }
+    finally { clearTimeout(timer); }
+  }
+  return { whole, usable, area, textScore, bestTurn, enlarge, retry };
 })();
 if (typeof globalThis !== 'undefined') globalThis.RenewPage = RenewPage;

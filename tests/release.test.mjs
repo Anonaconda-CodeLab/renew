@@ -224,5 +224,5 @@ test('1.0.1 (CodeRabbit A1, A2, U1): "Use this date" uses only the reading on sc
   assert.match(use, /const shown = rd\.read;/); assert.match(use, /!c\.split/); assert.ok(!/rd\.p\.read/.test(use));
   assert.match(a, /rd\.read = p\.read;/);
   assert.match(a, /if \(p\.read && !p\.busy\) \{ openRead\(p, false\); return; \}/);
-  assert.match(a, /\} catch \(e\) \{ \/\* the first reading stands \*\/ \}/);
+  assert.match(a, /const r2 = await RenewPage.retry\(p.read, /); // (B5) the behaviour itself is tested in page.test.mjs
 });

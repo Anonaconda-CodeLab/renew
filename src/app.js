@@ -358,8 +358,13 @@
     openRead(p, true);
     (p.quad ? Promise.resolve() : findPage(p)).then(() => develop(p, true)).catch(readFailed);
   }
-  // flatten, read (with withText), redraw and clean
+  // flatten, read (with withText), redraw and clean. (1.0.1, CodeRabbit B3) A failure anywhere leaves the photo no
+  // longer busy, so reopening it shows its reading (or reads again) instead of waiting for work that has stopped.
   async function develop(p, withText) {
+    try { return await developNow(p, withText); }
+    catch (e) { p.busy = false; if (ed) renderEditPhotos(); throw e; }
+  }
+  async function developNow(p, withText) {
     p.busy = true; if (ed) renderEditPhotos();
     if (rd && rd.p === p) readBusy(true);
     const look = { quad: p.quad, turns: p.turns, mode: 'enhanced', strength: 0, flip: false };
@@ -405,20 +410,15 @@
       // failed reading; "Type it myself" stays available meanwhile. Its details are added to the first reading's.
       if (!p.read.expiry && !p.read.lifelong) {
         if (rd && rd.p === p) $('readMsg').textContent = 'Trying again…';
-        // (1.0.1, CodeRabbit U1) optional: if it fails, the first reading stands
-        try {
+        // (1.0.1, CodeRabbit U1, B2) optional: if it fails or takes over 20 seconds, the first reading stands
+        let h = null;
+        const r2 = await RenewPage.retry(p.read, async () => {
           const half = Math.max(600, Math.round(Math.max(g.w, g.h) / 2));
-          const h = await FlatbedWork.render(p.key, p.blob, Object.assign({}, look, { skew, maxSide: half, out: 'pgm' }));
-          if (Math.max(h.w, h.h) < Math.max(g.w, g.h)) {
-            const first = p.read, again = await readAt(h, true);
-            if (again.expiry || again.lifelong) { p.read = again; g = h; }
-            else {
-              // the page's other dates from both readings, for the person to pick from
-              const seen = new Set(first.candidates.map(c => c.date));
-              p.read = Object.assign({}, first, { candidates: first.candidates.concat(again.candidates.filter(c => !seen.has(c.date))) });
-            }
-          }
-        } catch (e) { /* the first reading stands */ }
+          h = await FlatbedWork.render(p.key, p.blob, Object.assign({}, look, { skew, maxSide: half, out: 'pgm' }));
+          return Math.max(h.w, h.h) < Math.max(g.w, g.h) ? readAt(h, true) : null;
+        }, 20000);
+        p.read = r2.read;
+        if (r2.used) g = h;
       }
       p.readW = g.w; p.readH = g.h;
       p.report = RenewReport.make({ version: '{{VERSION}}', photo: { w: p.w, h: p.h }, found: p.found, page: { w: g.w, h: g.h }, skew: g.skew, turns: p.turns, passes, result: p.read, today: today() });
