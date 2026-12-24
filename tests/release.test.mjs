@@ -217,3 +217,12 @@ test('0.4.3 (CodeRabbit S10, R2, R3): own folder per share; blocked reminders st
   assert.match(m, /if \(!due\.isEmpty\(\) && !notify\(c, due\.size\(\)\)\) return 0;\s*p\.edit\(\)\.putString\("last", today\)\.apply\(\);/);
   assert.match(m, /ch\.getImportance\(\) == NotificationManager\.IMPORTANCE_NONE\) return false;/);
 });
+
+test('1.0.1 (CodeRabbit A1, A2, U1): "Use this date" uses only the reading on screen and never a split date; the retry is optional', () => {
+  const a = r('src/app.js');
+  const use = a.slice(a.indexOf("$('btnReadUse').onclick"), a.indexOf("$('btnReadLifelong').onclick"));
+  assert.match(use, /const shown = rd\.read;/); assert.match(use, /!c\.split/); assert.ok(!/rd\.p\.read/.test(use));
+  assert.match(a, /rd\.read = p\.read;/);
+  assert.match(a, /if \(p\.read && !p\.busy\) \{ openRead\(p, false\); return; \}/);
+  assert.match(a, /\} catch \(e\) \{ \/\* the first reading stands \*\/ \}/);
+});

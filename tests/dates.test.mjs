@@ -293,3 +293,21 @@ test('1.0.1: Thai insurance stickers (end of cover, start of cover)', () => {
     assert.equal(D.find(t, at).expiry && D.find(t, at).expiry.date, '2027-04-05', t);
   assert.equal(D.find('เริ่มต้น 5 เม.ย. 2569', at).expiry, null, 'the start of cover is never the expiry');
 });
+
+test('1.0.1 (CodeRabbit I1-I3, A1): start of cover, split dates beside whole ones, labels across the year line', () => {
+  const D = globalThis.RenewDates, at = { today: '2026-12-24' };
+  // I1: the whole start-of-cover label is the start; an expiry before it is asked about
+  const r1 = D.find('วันเริ่มคุ้มครอง 5 เม.ย. 2571\nสิ้นสุด 5 เม.ย. 2570', at);
+  assert.equal(r1.candidates.find(c => c.date === '2028-04-05').label, 'issue');
+  assert.ok(r1.expiry.doubts.includes('before-issue'));
+  // I2: a whole start date on the same line doesn't stop the split expiry
+  const r2 = D.find('เริ่มต้น 5 เม.ย. 2569 สิ้นสุด 5 เม.ย.\n2570', at);
+  assert.equal(r2.expiry.date, '2027-04-05'); assert.ok(r2.expiry.doubts.includes('split'));
+  // I3: the label above the year line
+  const r3 = D.find('สิ้นสุด\n2570\n5 เม.ย.', at);
+  assert.equal(r3.expiry.date, '2027-04-05'); assert.ok(r3.expiry.doubts.includes('split'));
+  // A1: split dates are marked among the candidates
+  const r4 = D.find('เริ่มต้น 5 เม.ย.\n2569\nสิ้นสุด 5 เม.ย. 2570', at);
+  assert.ok(r4.candidates.some(c => c.label === 'issue' && c.split));
+  assert.ok(r4.candidates.some(c => c.date === '2027-04-05' && !c.split));
+});

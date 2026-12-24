@@ -353,7 +353,8 @@
   }
   // read a photo's date: shown at once if it was read already, else read now (a kept photo: its page found first)
   function readPhoto(p) {
-    if (p.read) { openRead(p, false); return; }
+    if (p.read && !p.busy) { openRead(p, false); return; }   // (1.0.1, A2) still reading: wait for the newest reading
+    if (p.busy) { openRead(p, true); return; }
     openRead(p, true);
     (p.quad ? Promise.resolve() : findPage(p)).then(() => develop(p, true)).catch(readFailed);
   }
@@ -404,17 +405,20 @@
       // failed reading; "Type it myself" stays available meanwhile. Its details are added to the first reading's.
       if (!p.read.expiry && !p.read.lifelong) {
         if (rd && rd.p === p) $('readMsg').textContent = 'Trying again…';
-        const half = Math.max(600, Math.round(Math.max(g.w, g.h) / 2));
-        const h = await FlatbedWork.render(p.key, p.blob, Object.assign({}, look, { skew, maxSide: half, out: 'pgm' }));
-        if (Math.max(h.w, h.h) < Math.max(g.w, g.h)) {
-          const first = p.read, again = await readAt(h, true);
-          if (again.expiry || again.lifelong) { p.read = again; g = h; }
-          else {
-            // the page's other dates from both readings, for the person to pick from
-            const seen = new Set(first.candidates.map(c => c.date));
-            p.read = Object.assign({}, first, { candidates: first.candidates.concat(again.candidates.filter(c => !seen.has(c.date))) });
+        // (1.0.1, CodeRabbit U1) optional: if it fails, the first reading stands
+        try {
+          const half = Math.max(600, Math.round(Math.max(g.w, g.h) / 2));
+          const h = await FlatbedWork.render(p.key, p.blob, Object.assign({}, look, { skew, maxSide: half, out: 'pgm' }));
+          if (Math.max(h.w, h.h) < Math.max(g.w, g.h)) {
+            const first = p.read, again = await readAt(h, true);
+            if (again.expiry || again.lifelong) { p.read = again; g = h; }
+            else {
+              // the page's other dates from both readings, for the person to pick from
+              const seen = new Set(first.candidates.map(c => c.date));
+              p.read = Object.assign({}, first, { candidates: first.candidates.concat(again.candidates.filter(c => !seen.has(c.date))) });
+            }
           }
-        }
+        } catch (e) { /* the first reading stands */ }
       }
       p.readW = g.w; p.readH = g.h;
       p.report = RenewReport.make({ version: '{{VERSION}}', photo: { w: p.w, h: p.h }, found: p.found, page: { w: g.w, h: g.h }, skew: g.skew, turns: p.turns, passes, result: p.read, today: today() });
@@ -535,6 +539,7 @@
   }
   function showRead(p) {
     rd.p = p; rd.choice = null;
+    rd.read = p.read;   // (1.0.1, CodeRabbit A2) what "Use this date" takes everything from
     readBusy(false);
     $('readImg').classList.remove('turning');
     $('readImg').src = p.url;
@@ -624,10 +629,12 @@
     if (!rd || !rd.choice) return;
     $('fExpires').value = rd.choice; $('fLifelong').checked = false; $('eExpires').textContent = '';
     // an issue date read from the same page, when the form has none
-    const iss = rd.p.read && rd.p.read.candidates.filter(c => c.label === 'issue' && c.options.length === 1 && c.date < rd.choice).pop();
+    // (1.0.1, CodeRabbit A1, A2) never a date put together from apart, and always from the reading on screen
+    const shown = rd.read;
+    const iss = shown && shown.candidates.filter(c => c.label === 'issue' && c.options.length === 1 && !c.split && c.date < rd.choice).pop();
     if (iss && !$('fIssued').value) $('fIssued').value = iss.date;
     // a passport's or visa's kind from its machine-readable lines, when the form doesn't say
-    const x = rd.p.read && rd.p.read.expiry;
+    const x = shown && shown.expiry;
     if (x && x.kind && TYPE_NAMES[x.kind] && $('fKind').value === 'document' && !$('fType').value) $('fType').value = x.kind;
     ed.dirty = true; syncForm(); rd = null; pop();
     toast(`Expiry date set: ${fmt($('fExpires').value)}.`);

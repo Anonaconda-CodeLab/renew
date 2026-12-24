@@ -22,6 +22,10 @@
 - **Texts:** "Reading details" no longer says "(for testing)"; the manual and Settings and help no longer ask for "a
   screenshot of the app" (Renew blocks screenshots): describe it in words, and copy the Reading details if a date
   wasn't read; a sentence about writing the passphrase down no longer appears twice in the manual.
+- From CodeRabbit's review of PR #2: "วันเริ่มคุ้มครอง" is read whole as the start of cover (so an expiry before it is
+  asked about); a split date is joined even beside a whole date on the same line, and finds its label across the big
+  year's own line; a split date is never filled into "Issued" unasked; "Use this date" takes everything from the
+  reading on screen, and a photo still being read shows its newest reading; a failed second reading keeps the first.
 
 ## 1.0.0
 The first release (23 Dec 2026), the same app as 0.4.3, which the owner tested on his phones and operations checked.
